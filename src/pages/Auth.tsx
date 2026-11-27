@@ -381,7 +381,7 @@ export function Signup() {
     }
     if (supabaseReady && r.created) void saveProfile(v)
     toast(r.created ? `Welcome to Shelf Theory, ${firstName(g.name)}.` : `Welcome back, ${firstName(g.name)}.`)
-    nav(next ?? (r.account.role === 'supplier' ? '/app/supplier/products' : r.account.role === 'retailer' ? '/app/retailer/shelves' : HOME.admin), { replace: true })
+    nav(next ?? HOME[r.account.role], { replace: true })
   }
   const submit = async (e: FormEvent) => {
     e.preventDefault()

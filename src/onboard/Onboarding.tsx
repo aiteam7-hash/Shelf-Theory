@@ -1,0 +1,428 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Camera, Check, Keyboard, Mic, MicOff, Send, Volume2, VolumeX } from 'lucide-react'
+import { useStore } from '../lib/store'
+import { saveProduct, saveShelf } from '../lib/actions'
+import { downscale } from '../components/ui'
+import { photoSrc } from '../lib/photos'
+import { BRAND, STORE, applyStoreAnswers, brandAbout, brandProduct, matchOption, storeShelf, summary, type Answers, type Ask } from './script'
+import { canListen, canSpeak, listen, speak, stopSpeaking } from './voice'
+import { Tour } from './Tour'
+import { clearOnboarding as clear, onboardingPending as pending } from './flag'
+import './onboard.css'
+
+type Role = 'supplier' | 'retailer'
+type Msg = { from: 'agent' | 'you'; text: string; list?: string[]; photo?: string }
+type Mode = 'idle' | 'speaking' | 'listening'
+const AGENT = 'Arjun'
+
+/** Mounted by the workspace shell: the voice guide, then the tour, once per new account. */
+export function Onboarding({ accountId, role, name, businessId, business }: { accountId: string; role: Role; name: string; businessId: string; business: string }) {
+  const [stage, setStage] = useState<'chat' | 'tour' | 'done'>(() => (pending(accountId) ? 'chat' : 'done'))
+  const [voiceOn, setVoiceOn] = useState(false)
+  if (stage === 'done') return null
+  if (stage === 'tour')
+    return (
+      <Tour
+        role={role}
+        voice={voiceOn}
+        onDone={() => {
+          clear()
+          setStage('done')
+        }}
+      />
+    )
+  return (
+    <Agent
+      role={role}
+      name={name}
+      businessId={businessId}
+      business={business}
+      onDone={(v) => {
+        setVoiceOn(v)
+        setStage('tour')
+      }}
+      onSkip={() => {
+        stopSpeaking()
+        clear()
+        setStage('done')
+      }}
+    />
+  )
+}
+
+function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Role; name: string; businessId: string; business: string; onDone: (voice: boolean) => void; onSkip: () => void }) {
+  const { run } = useStore()
+  const script: Ask[] = role === 'supplier' ? BRAND : STORE
+  const first = name.split(' ')[0] || 'there'
+  const [started, setStarted] = useState(false)
+  const [voice, setVoice] = useState(false)
+  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [shown, setShown] = useState(0) // characters of the latest agent message on screen
+  const [step, setStep] = useState(-1) // -1 greeting, script.length = recap
+  const [answers, setAnswers] = useState<Answers>({})
+  const [mode, setMode] = useState<Mode>('idle')
+  const [heard, setHeard] = useState('')
+  const [text, setText] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const voiceRef = useRef(voice)
+  voiceRef.current = voice
+  const stopListen = useRef<() => void>(() => {})
+  const scroller = useRef<HTMLDivElement>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    // set here, not only at creation: StrictMode unmounts and remounts once in development
+    alive.current = true
+    return () => {
+      alive.current = false
+      stopSpeaking()
+      stopListen.current()
+    }
+  }, [])
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
+  }, [msgs, shown, step])
+
+  const q: Ask | undefined = step >= 0 ? script[step] : undefined
+  const recap = step === script.length
+
+  /** Shows the line typing out and, with voice on, says it; the caption keeps up with the spoken word. */
+  const say = useCallback(async (line: string, list?: string[]) => {
+    setMsgs((m) => [...m, { from: 'agent', text: line, list }])
+    setShown(0)
+    let typed = 0
+    const tick = window.setInterval(() => {
+      typed = Math.min(line.length, typed + 2)
+      setShown((s) => Math.max(s, typed))
+      if (typed >= line.length) window.clearInterval(tick)
+    }, 28)
+    if (voiceRef.current) {
+      setMode('speaking')
+      await speak([line, ...(list ?? [])].join('. '), (i) => setShown((s) => Math.max(s, Math.min(line.length, i + 12))))
+      if (alive.current) setMode('idle')
+    } else await new Promise((r) => window.setTimeout(r, line.length * 14 + 250))
+    window.clearInterval(tick)
+    if (alive.current) setShown(line.length)
+  }, [])
+
+  const hear = useCallback(async (onText: (t: string) => void) => {
+    if (!voiceRef.current || !canListen()) return
+    setHeard('')
+    setMode('listening')
+    const l = listen(setHeard)
+    stopListen.current = l.stop
+    try {
+      const t = await l.done
+      if (!alive.current) return
+      setMode('idle')
+      if (t) onText(t)
+    } catch (e) {
+      if (!alive.current) return
+      setMode('idle')
+      setError(e instanceof Error ? e.message : 'Voice input failed.')
+    }
+  }, [])
+
+  // ask the current question; answers arrive by tap, typing or voice
+  const answerRef = useRef<(v: string | string[], shownAs?: string, photo?: string) => void>(() => {})
+  const voiceAnswer = useCallback(
+    (ask: Ask, said: string) => {
+      if (ask.kind === 'text') return answerRef.current(said)
+      if (ask.kind === 'choice') {
+        const hit = matchOption(said, ask.options)
+        if (hit) return answerRef.current(hit)
+      }
+      if (ask.kind === 'multi') {
+        const hits = ask.options.filter((o) => said.toLowerCase().includes(o.toLowerCase().split(' ')[0]))
+        if (hits.length) return answerRef.current(hits)
+      }
+      void say(`Sorry, I heard “${said}”. Tap an option, or try again with the mic.`)
+    },
+    [say],
+  )
+
+  useEffect(() => {
+    if (!started || recap || step < 0 || !q) return
+    let off = false
+    ;(async () => {
+      await say(q.say)
+      if (!off && q.kind !== 'photo') void hear((t) => voiceAnswer(q, t))
+    })()
+    return () => {
+      off = true
+    }
+    // runs once per question
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, started])
+
+  useEffect(() => {
+    if (!recap) return
+    let off = false
+    ;(async () => {
+      await say('Here is what I have. Shall I set it up?', summary(role, answers))
+      if (!off) void hear((t) => (/\b(yes|yeah|yep|ok|okay|sure|correct|right|go|haan|ha)\b/i.test(t) ? void finish() : void say('No problem. Tap “Start over” to change anything, or “Set it up” when ready.')))
+    })()
+    return () => {
+      off = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recap])
+
+  answerRef.current = (v, shownAs, photo) => {
+    if (!q) return
+    stopListen.current()
+    setMode('idle')
+    setError('')
+    setMsgs((m) => [...m, { from: 'you', text: shownAs ?? (Array.isArray(v) ? v.join(', ') : v), photo }])
+    setAnswers((a) => ({ ...a, [q.id]: v }))
+    setText('')
+    setPicked([])
+    setHeard('')
+    setStep((s) => s + 1)
+  }
+
+  const begin = async (withVoice: boolean) => {
+    // the click is the user gesture browsers need before speech is allowed
+    setVoice(withVoice)
+    voiceRef.current = withVoice
+    setStarted(true)
+    await say(`Hey ${first}, welcome to Shelf Theory! I'm ${AGENT}. I'll set up ${business} with you in about a minute. ${withVoice && canListen() ? 'Just answer out loud, or tap an option.' : 'Tap an option or type your answer.'}`)
+    if (alive.current) setStep(0)
+  }
+
+  const finish = async () => {
+    if (saving) return
+    setSaving(true)
+    stopListen.current()
+    const r =
+      role === 'supplier'
+        ? run((d) => {
+            const s = d.suppliers.find((x) => x.id === businessId)
+            if (s) s.about = brandAbout(answers, s.name)
+            return saveProduct(d, brandProduct(answers, businessId))
+          })
+        : run((d) => {
+            applyStoreAnswers(d, businessId, answers)
+            return saveShelf(d, storeShelf(answers, businessId, typeof answers.photo === 'string' && answers.photo.startsWith('data:') ? answers.photo : undefined))
+          })
+    if (!r.ok) {
+      setSaving(false)
+      return void say(`I couldn't save that: ${r.error ?? 'something went wrong'}. Tap “Start over” and we'll try again.`)
+    }
+    await say(role === 'supplier' ? `Done. ${answers.product || 'Your product'} is in your catalogue and I'll match it to shelves. Let me show you around your dashboard.` : `Done. Your shelf is listed and brands can book it now. Let me show you around your dashboard.`)
+    if (alive.current) onDone(voiceRef.current)
+  }
+
+  const restart = () => {
+    stopSpeaking()
+    stopListen.current()
+    setMsgs([])
+    setAnswers({})
+    setSaving(false)
+    setStep(-1)
+    void (async () => {
+      await say(`Okay ${first}, from the top.`)
+      if (alive.current) setStep(0)
+    })()
+  }
+
+  const submitText = (e: FormEvent) => {
+    e.preventDefault()
+    if (!q || !text.trim()) return
+    if (q.kind === 'text') return answerRef.current(text.trim())
+    voiceAnswer(q, text.trim())
+    setText('')
+  }
+
+  const onPhoto = async (f?: File) => {
+    if (!f) return
+    try {
+      const { url } = await downscale(f, 900)
+      answerRef.current(url, 'Shelf photo', url)
+    } catch {
+      setError('That file could not be read as a photo.')
+    }
+  }
+
+  const toggleVoice = () => {
+    const on = !voice
+    setVoice(on)
+    voiceRef.current = on
+    if (!on) {
+      stopSpeaking()
+      stopListen.current()
+      setMode('idle')
+    }
+  }
+
+  const last = msgs[msgs.length - 1]
+  const typing = last?.from === 'agent' && shown < last.text.length
+  const status = mode === 'speaking' ? 'Speaking' : mode === 'listening' ? 'Listening…' : started ? (voice ? 'Your turn' : 'Voice off') : 'Ready'
+
+  return (
+    <motion.div className="ob" role="dialog" aria-modal="true" aria-label={`${AGENT}, your Shelf Theory guide`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+      <aside className="ob-side" style={{ backgroundImage: `url(${photoSrc(role === 'supplier' ? 'biscuit-aisle' : 'grocery-sacks', true)})` }}>
+        <div className="ob-side__shade" />
+        <div className="ob-agent">
+          <div className="ob-orb" data-mode={mode} aria-hidden="true">
+            <span className="ob-ring" />
+            <span className="ob-ring ob-ring--2" />
+            <span className="ob-core">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <i key={i} style={{ animationDelay: `${i * 110}ms` }} />
+              ))}
+            </span>
+          </div>
+          <p className="ob-name">{AGENT}</p>
+          <p className="ob-role">Shelf Theory guide</p>
+          <p className="ob-status" aria-live="polite">
+            <span data-mode={mode} />
+            {status}
+          </p>
+          {mode === 'listening' && heard && <p className="ob-heard">“{heard}”</p>}
+        </div>
+        {started && (
+          <div className="ob-side__ctrl">
+            {canSpeak() && (
+              <button type="button" onClick={toggleVoice} aria-pressed={voice}>
+                {voice ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
+                {voice ? 'Voice on' : 'Voice off'}
+              </button>
+            )}
+            <button type="button" onClick={onSkip}>Skip setup</button>
+          </div>
+        )}
+      </aside>
+
+      <section className="ob-chat">
+        {!started ? (
+          <div className="ob-start">
+            <h2>Hey {first}, welcome to Shelf Theory!</h2>
+            <p>
+              I'm {AGENT}. A few quick questions about {role === 'supplier' ? 'your products' : 'your shelf'} and your workspace is ready{role === 'supplier' ? ', with your first product in the catalogue' : ', with your shelf listed for brands'}.
+            </p>
+            <div className="ob-start__btns">
+              {canSpeak() && (
+                <button type="button" className="btn accent lg" onClick={() => begin(true)}>
+                  <Mic size={18} aria-hidden /> Talk with {AGENT}
+                </button>
+              )}
+              <button type="button" className="btn quiet lg" onClick={() => begin(false)}>
+                <Keyboard size={18} aria-hidden /> Type instead
+              </button>
+            </div>
+            <p className="ob-small">{canListen() ? 'Your browser will ask to use the microphone. Nothing is recorded or stored; only the words you say are used.' : 'Voice answers need Chrome or Edge; you can still hear Arjun and tap your answers.'}</p>
+            <button type="button" className="ob-link" onClick={onSkip}>Skip and go to my dashboard</button>
+          </div>
+        ) : (
+          <>
+            <div className="ob-log" ref={scroller}>
+              <AnimatePresence initial={false}>
+                {msgs.map((m, i) => {
+                  const isLast = i === msgs.length - 1
+                  const t = m.from === 'agent' && isLast ? m.text.slice(0, shown) : m.text
+                  return (
+                    <motion.div key={i} className={`ob-msg ob-msg--${m.from}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
+                      {m.photo && <img src={m.photo} alt="Your shelf" />}
+                      <p>
+                        {t}
+                        {m.from === 'agent' && isLast && typing && <span className="ob-caret" aria-hidden />}
+                      </p>
+                      {m.list && (!isLast || !typing) && (
+                        <ul>
+                          {m.list.map((x) => (
+                            <li key={x}>
+                              <Check size={14} aria-hidden /> {x}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </motion.div>
+                  )
+                })}
+              </AnimatePresence>
+              {typing && mode !== 'speaking' && <span className="sr-only">Arjun is typing</span>}
+            </div>
+
+            <div className="ob-reply">
+              {error && <p className="ob-err" role="alert">{error}</p>}
+              {q && !typing && (
+                <motion.div key={q.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+                  {q.kind === 'choice' && (
+                    <div className="ob-chips">
+                      {q.options.map((o) => (
+                        <button key={o} type="button" onClick={() => answerRef.current(o)}>
+                          {o}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {q.kind === 'multi' && (
+                    <>
+                      <div className="ob-chips">
+                        {q.options.map((o) => (
+                          <button key={o} type="button" aria-pressed={picked.includes(o)} onClick={() => setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))}>
+                            {picked.includes(o) && <Check size={14} aria-hidden />} {o}
+                          </button>
+                        ))}
+                      </div>
+                      <button type="button" className="btn accent ob-go" disabled={!picked.length} onClick={() => answerRef.current(picked)}>
+                        Done{picked.length ? ` (${picked.length})` : ''}
+                      </button>
+                    </>
+                  )}
+                  {q.kind === 'photo' && (
+                    <div className="ob-chips">
+                      <label className="ob-upload">
+                        <Camera size={16} aria-hidden /> Take or choose a photo
+                        <input type="file" accept="image/*" capture="environment" onChange={(e) => onPhoto(e.target.files?.[0])} />
+                      </label>
+                      <button type="button" onClick={() => answerRef.current('', 'I’ll add it later')}>
+                        Add it later
+                      </button>
+                    </div>
+                  )}
+                  {q.kind !== 'photo' && (
+                    <form className="ob-input" onSubmit={submitText}>
+                      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={q.kind === 'text' ? q.placeholder : 'Or type your answer'} aria-label="Your answer" autoFocus={!voice} />
+                      {voice && canListen() && (
+                        <button
+                          type="button"
+                          className={mode === 'listening' ? 'is-on' : ''}
+                          aria-label={mode === 'listening' ? 'Stop listening' : 'Answer by voice'}
+                          onClick={() => (mode === 'listening' ? stopListen.current() : void hear((t) => voiceAnswer(q, t)))}
+                        >
+                          {mode === 'listening' ? <MicOff size={18} aria-hidden /> : <Mic size={18} aria-hidden />}
+                        </button>
+                      )}
+                      <button type="submit" aria-label="Send" disabled={!text.trim()}>
+                        <Send size={18} aria-hidden />
+                      </button>
+                    </form>
+                  )}
+                </motion.div>
+              )}
+              {recap && !typing && (
+                <div className="ob-chips ob-final">
+                  <button type="button" className="btn accent" onClick={finish} disabled={saving}>
+                    {saving ? 'Setting up…' : 'Set it up'}
+                  </button>
+                  <button type="button" className="btn quiet" onClick={restart} disabled={saving}>
+                    Start over
+                  </button>
+                </div>
+              )}
+              {step >= 0 && !recap && (
+                <div className="ob-progress" aria-label={`Question ${step + 1} of ${script.length}`}>
+                  <span style={{ width: `${((step + 1) / script.length) * 100}%` }} />
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    </motion.div>
+  )
+}

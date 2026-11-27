@@ -29,6 +29,7 @@ import { PHOTOS, photoSet, photoSrc, productPhoto, shelfPhoto, storePhoto, type 
 import { cn } from '../lib/utils'
 import { Badge, Modal, Stepper, bookingLabel, bookingTone, dayTone, downscale, originLabel, outcomeLabel, outcomeTone } from '../components/ui'
 import { PhotoView, ProductPack } from '../art/art'
+import { Onboarding } from '../onboard/Onboarding'
 import './workspace.css'
 
 export interface NavItem {
@@ -41,6 +42,8 @@ export interface NavItem {
 }
 export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; items: NavItem[] }) {
   const loc = useLocation()
+  const { user } = useStore()
+  const biz = user?.role === 'supplier' ? user.supplierId : user?.role === 'retailer' ? user.storeId : undefined
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
   const closeBtn = useRef<HTMLButtonElement>(null)
@@ -111,6 +114,7 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
           </motion.div>
         </main>
       </div>
+      {user && biz && (user.role === 'supplier' || user.role === 'retailer') && <Onboarding accountId={user.id} role={user.role} name={user.name} businessId={biz} business={who} />}
     </div>
   )
 }

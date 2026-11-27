@@ -4,6 +4,7 @@ import { SCHEMA, buildSeed } from './seed'
 import { addDays, diffDays, today } from './format'
 import { type Account, type GoogleIdentity, type SignupInput, createBusiness, findAccount, loadAccounts, newAccount, saveAccounts } from './auth'
 import { supabaseSignOut } from './supabase'
+import { markOnboarding } from '../onboard/flag'
 
 interface Session {
   role: Role
@@ -193,6 +194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const next = [...accounts, a]
       setAccounts(next)
       saveAccounts(next)
+      markOnboarding(a.id)
       signInAs(a)
       return { ok: true, account: a, created: true }
     },
