@@ -8,7 +8,7 @@ import { photoSrc } from '../lib/photos'
 import { BRAND, STORE, applyStoreAnswers, brandAbout, brandProduct, matchOption, storeShelf, summary, type Answers, type Ask } from './script'
 import { canListen, canSpeak, listen, speak, stopSpeaking } from './voice'
 import { Tour } from './Tour'
-import { clearOnboarding as clear, onboardingPending as pending } from './flag'
+import { REPLAY, clearOnboarding, onboardingPending } from './flag'
 import './onboard.css'
 
 type Role = 'supplier' | 'retailer'
@@ -17,8 +17,18 @@ type Mode = 'idle' | 'speaking' | 'listening'
 const AGENT = 'Arjun'
 
 /** Mounted by the workspace shell: the voice guide, then the tour, once per new account. */
-export function Onboarding({ accountId, role, name, businessId, business }: { accountId: string; role: Role; name: string; businessId: string; business: string }) {
-  const [stage, setStage] = useState<'chat' | 'tour' | 'done'>(() => (pending(accountId) ? 'chat' : 'done'))
+export function Onboarding({ accountId, role, name, businessId, business, needsSetup }: { accountId: string; role: Role; name: string; businessId: string; business: string; needsSetup: boolean }) {
+  const [stage, setStage] = useState<'chat' | 'tour' | 'done'>(() => (onboardingPending(accountId, needsSetup) ? 'chat' : 'done'))
+  const [run, setRun] = useState(0) // a replay remounts the agent from the greeting
+  useEffect(() => {
+    const again = () => {
+      setRun((n) => n + 1)
+      setStage('chat')
+    }
+    window.addEventListener(REPLAY, again)
+    return () => window.removeEventListener(REPLAY, again)
+  }, [])
+  const clear = () => clearOnboarding(accountId)
   const [voiceOn, setVoiceOn] = useState(false)
   if (stage === 'done') return null
   if (stage === 'tour')
@@ -34,6 +44,7 @@ export function Onboarding({ accountId, role, name, businessId, business }: { ac
     )
   return (
     <Agent
+      key={run}
       role={role}
       name={name}
       businessId={businessId}

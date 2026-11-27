@@ -42,7 +42,7 @@ export interface NavItem {
 }
 export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; items: NavItem[] }) {
   const loc = useLocation()
-  const { user } = useStore()
+  const { user, db } = useStore()
   const biz = user?.role === 'supplier' ? user.supplierId : user?.role === 'retailer' ? user.storeId : undefined
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
@@ -114,7 +114,7 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
           </motion.div>
         </main>
       </div>
-      {user && biz && (user.role === 'supplier' || user.role === 'retailer') && <Onboarding accountId={user.id} role={user.role} name={user.name} businessId={biz} business={who} />}
+      {user && biz && (user.role === 'supplier' || user.role === 'retailer') && <Onboarding accountId={user.id} role={user.role} name={user.name} businessId={biz} business={who} needsSetup={user.role === 'supplier' ? !db.products.some((p) => p.supplierId === biz) : !db.shelves.some((x) => x.storeId === biz)} />}
     </div>
   )
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { LayoutDashboard, LogOut, RotateCcw } from 'lucide-react'
+import { LayoutDashboard, LogOut, Mic, RotateCcw } from 'lucide-react'
+import { replayOnboarding } from '../onboard/flag'
 import { useStore } from '../lib/store'
 import { cn } from '../lib/utils'
 import { HOME } from '../lib/auth'
@@ -61,6 +62,20 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
             <Link role="menuitem" to={home} onClick={() => setOpen(false)}>
               <LayoutDashboard size={16} /> Workspace
             </Link>
+            {(user.role === 'supplier' || user.role === 'retailer') && (
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  // the guide lives in the workspace shell: open the workspace first if we are elsewhere
+                  if (!location.pathname.startsWith('/app/')) nav(home)
+                  setTimeout(replayOnboarding, 0)
+                }}
+              >
+                <Mic size={16} /> Set up with Arjun
+              </button>
+            )}
             <button
               role="menuitem"
               type="button"
