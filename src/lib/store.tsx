@@ -1,0 +1,202 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { DB, Result, Role } from './types'
+import { SCHEMA, buildSeed } from './seed'
+import { addDays, diffDays, today } from './format'
+import { type Account, type GoogleIdentity, type SignupInput, createBusiness, findAccount, loadAccounts, newAccount, saveAccounts } from './auth'
+import { supabaseSignOut } from './supabase'
+
+interface Session {
+  role: Role
+  supplierId: string
+  storeId: string
+  userId?: string
+}
+/** `needsProfile`: Google said who you are, but there is no account yet and no sign-up answers to create one from. */
+type GoogleResult = { ok: true; account: Account; created: boolean } | { ok: false; needsProfile: true }
+const SESSION_KEY = 'shelftheory.session'
+const DB_KEY = 'shelftheory.db'
+const DEFAULT_SESSION: Session = { role: 'supplier', supplierId: 'sup-crumbly', storeId: 'st2' }
+
+interface Toast {
+  id: number
+  text: string
+  tone: 'ok' | 'error'
+}
+interface Ctx {
+  db: DB
+  ready: boolean
+  session: Session
+  setSession: (s: Partial<Session>) => void
+  run: <T>(fn: (db: DB) => Result<T>, successMsg?: string) => Result<T>
+  toasts: Toast[]
+  toast: (text: string, tone?: 'ok' | 'error') => void
+  resetDemo: () => void
+  saving: boolean
+  user: Account | null
+  accounts: Account[]
+  signInAs: (account: Account) => void
+  signInGoogle: (g: GoogleIdentity, profile: SignupInput | null) => GoogleResult
+  signOut: () => void
+}
+const StoreCtx = createContext<Ctx>(null as any)
+export const useStore = () => useContext(StoreCtx)
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/
+// Keep the demo clock meaningful: when the app is reopened on a later day, shift every date so "today" stays "today".
+function shiftDates(v: any, delta: number): any {
+  if (typeof v === 'string') return ISO_DATE.test(v) && (v.length === 10 || v[10] === 'T') ? addDays(v.slice(0, 10), delta) + v.slice(10) : v
+  if (Array.isArray(v)) return v.map((x) => shiftDates(x, delta))
+  if (v && typeof v === 'object') {
+    const o: any = {}
+    for (const k of Object.keys(v)) o[k] = k === 'imageUrl' ? v[k] : shiftDates(v[k], delta)
+    return o
+  }
+  return v
+}
+function normalise(raw: any): DB | null {
+  if (!raw || raw.schema !== SCHEMA || !raw.anchor) return null
+  const delta = diffDays(today(), raw.anchor)
+  const db = delta === 0 ? raw : (shiftDates(raw, delta) as DB)
+  db.anchor = today()
+  return db
+}
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [db, setDb] = useState<DB>(() => buildSeed())
+  const ref = useRef<DB>(db)
+  const [ready, setReady] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [session, setSess] = useState<Session>(() => {
+    try {
+      return { ...DEFAULT_SESSION, ...JSON.parse(localStorage.getItem(SESSION_KEY) || '{}') }
+    } catch {
+      return DEFAULT_SESSION
+    }
+  })
+  const dirty = useRef(false)
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      let loaded: DB | null = null
+      try {
+        const r = await fetch('/api/state')
+        if (r.ok) loaded = normalise(await r.json())
+      } catch {}
+      if (!loaded) {
+        try {
+          loaded = normalise(JSON.parse(localStorage.getItem(DB_KEY) || 'null'))
+        } catch {}
+      }
+      if (!alive) return
+      const next = loaded ?? buildSeed()
+      ref.current = next
+      setDb(next)
+      dirty.current = true
+      setReady(true)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // persist (server file first, localStorage as fallback)
+  useEffect(() => {
+    if (!ready || !dirty.current) return
+    const t = setTimeout(async () => {
+      setSaving(true)
+      const body = JSON.stringify(db)
+      try {
+        const r = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body })
+        if (!r.ok) throw new Error('save failed')
+      } catch {
+        try {
+          localStorage.setItem(DB_KEY, body)
+        } catch {}
+      }
+      setSaving(false)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [db, ready])
+
+  const toast = useCallback((text: string, tone: 'ok' | 'error' = 'ok') => {
+    const id = Date.now() + Math.random()
+    setToasts((t) => [...t, { id, text, tone }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
+  }, [])
+
+  const run = useCallback(
+    <T,>(fn: (db: DB) => Result<T>, successMsg?: string): Result<T> => {
+      const draft = structuredClone(ref.current)
+      const r = fn(draft)
+      if (!r.ok) {
+        toast(r.error || 'Something went wrong.', 'error')
+        return r
+      }
+      ref.current = draft
+      dirty.current = true
+      setDb(draft)
+      if (successMsg) toast(successMsg)
+      else if (r.error) toast(r.error)
+      return r
+    },
+    [toast],
+  )
+
+  const setSession = useCallback((s: Partial<Session>) => {
+    setSess((prev) => {
+      const next = { ...prev, ...s }
+      try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }, [])
+
+  const resetDemo = useCallback(() => {
+    const fresh = buildSeed()
+    ref.current = fresh
+    dirty.current = true
+    setDb(fresh)
+    toast('Demo data reset to the starting state.')
+  }, [toast])
+
+  const [accounts, setAccounts] = useState<Account[]>(loadAccounts)
+  const account = accounts.find((a) => a.id === session.userId)
+  // an account whose brand or store disappeared (e.g. after Reset demo) counts as signed out
+  const user = account && (account.role === 'admin' || db.suppliers.some((s) => s.id === account.supplierId) || db.stores.some((s) => s.id === account.storeId)) ? account : null
+
+  const signInAs = useCallback(
+    (a: Account) => setSession({ userId: a.id, role: a.role, ...(a.supplierId && { supplierId: a.supplierId }), ...(a.storeId && { storeId: a.storeId }) }),
+    [setSession],
+  )
+  const signInGoogle = useCallback(
+    (g: GoogleIdentity, profile: SignupInput | null): GoogleResult => {
+      const known = findAccount(accounts, g.email)
+      if (known) {
+        signInAs(known)
+        return { ok: true, account: known, created: false }
+      }
+      if (!profile) return { ok: false, needsProfile: true }
+      const r = run((d) => ({ ok: true, data: createBusiness(d, profile, g.name) }))
+      const a = newAccount(profile, g, r.data!)
+      const next = [...accounts, a]
+      setAccounts(next)
+      saveAccounts(next)
+      signInAs(a)
+      return { ok: true, account: a, created: true }
+    },
+    [accounts, run, signInAs],
+  )
+  const signOut = useCallback(() => {
+    setSession({ userId: undefined })
+    void supabaseSignOut()
+  }, [setSession])
+
+  const value = useMemo(
+    () => ({ db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut }),
+    [db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut],
+  )
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
+}

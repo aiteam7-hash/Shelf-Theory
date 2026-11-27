@@ -1,0 +1,29 @@
+/* Tailwind without preflight: the hand-written styles in styles.css sit in the `legacy` layer, below utilities. */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-ivory: var(--ivory);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-oxblood: var(--oxblood);
+  --color-oxblood-d: var(--oxblood-d);
+  --color-brass: var(--brass);
+  --color-rule: var(--rule);
+  --color-ok: var(--ok);
+  --color-bad: var(--bad);
+  /* names the registry components (Magic UI, Motion Primitives) expect */
+  --color-background: var(--ivory);
+  --color-foreground: var(--ink);
+  --color-card: var(--paper);
+  --color-primary: var(--oxblood);
+  --color-primary-foreground: #fff;
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--rule);
+  --font-serif: var(--serif);
+  --font-sans: var(--sans);
+}

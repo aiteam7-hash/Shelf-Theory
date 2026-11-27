@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { LayoutDashboard, LogOut, RotateCcw } from 'lucide-react'
+import { useStore } from '../lib/store'
+import { cn } from '../lib/utils'
+import { HOME } from '../lib/auth'
+
+const ROLE: Record<string, string> = { supplier: 'Brand', retailer: 'Store owner', admin: 'Shelf Theory admin' }
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('')
+
+export function AccountMenu({ up = false, className, showName = false }: { up?: boolean; className?: string; showName?: boolean }) {
+  const { user, signOut, resetDemo, db } = useStore()
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  if (!user) return null
+  const business = user.supplierId ? db.suppliers.find((s) => s.id === user.supplierId)?.name : user.storeId ? db.stores.find((s) => s.id === user.storeId)?.name : 'Shelf Theory'
+  const home = HOME[user.role]
+  return (
+    <div ref={box} className={cn('acct', className)}>
+      <button type="button" className="acct-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Account: ${user.name}`}>
+        <span className="avatar" aria-hidden>
+          {initials(business ?? user.name)}
+        </span>
+        {showName && <span className="acct-name">{user.name}</span>}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            className={cn('acct-menu', up && 'up')}
+            initial={{ opacity: 0, y: up ? 4 : -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
+            <div className="acct-id">
+              <b>{business}</b>
+              <span>{user.email}</span>
+              <span className="acct-role">{ROLE[user.role]}</span>
+            </div>
+            <Link role="menuitem" to={home} onClick={() => setOpen(false)}>
+              <LayoutDashboard size={16} /> Workspace
+            </Link>
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                if (confirm('Reset all marketplace data to the demo starting point? Accounts you created are kept, but their brand or store is removed.')) resetDemo()
+              }}
+            >
+              <RotateCcw size={16} /> Reset demo data
+            </button>
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                signOut()
+                nav('/')
+              }}
+            >
+              <LogOut size={16} /> Sign out
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

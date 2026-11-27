@@ -1,0 +1,49 @@
+# Shelf Theory
+
+Marketplace where emerging food brands book shelf space in Bengaluru kirana stores, run a consignment trial, verify placement with daily photos and decide where to renew.
+
+## Run
+
+```powershell
+npm install
+npm run dev        # http://127.0.0.1:5173
+```
+
+`npm start` builds and serves a production preview on http://127.0.0.1:4173. `npm test` runs the logic tests (capacity, credits, stock, assistant, money). `npm run build` typechecks and builds.
+
+State is shared by all three workspaces and persists to `data/db.json` (written by a small Vite middleware); `localStorage` is the fallback. Use **Reset demo data** in the account menu to start again. Dates are relative to the day you open the app.
+
+> Rollup is overridden with `@rollup/wasm-node` in `package.json` because some Windows Application Control policies block Rollup's native addon.
+
+## Accounts: Google only, through Supabase
+
+`/login` and `/signup` have no email or password. Sign-up asks whether you are a brand or a store and the business name, then hands over to Google; `/auth/callback` finishes the sign-in and opens the workspace.
+
+Connect Supabase:
+
+1. Create a Supabase project. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql) (profiles linked to `auth.users`, brands, stores, shelves, products, bookings, stock, photos, queries, returns, payments, row level security, a `shelf-photos` storage bucket).
+2. **Authentication → Providers → Google**: switch on, paste the Google OAuth client ID and secret (Google Cloud Console → Credentials → OAuth client, type Web; authorised redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`).
+3. **Authentication → URL Configuration**: Site URL = your domain; add `http://127.0.0.1:5173/auth/callback` and `https://<your-domain>/auth/callback` to Redirect URLs.
+4. Copy `.env.example` to `.env.local` and fill `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Project Settings → API). On Vercel/Netlify set the same two variables.
+5. Make yourself admin after your first sign-in: `update public.profiles set role = 'admin' where email = 'you@example.com';`
+
+Without the two variables the site runs in demo mode: "Sign up with Google" creates a local stand-in account, and the login page offers one-click demo workspaces (Crumbly, Malabar Crisp Co., two stores, admin).
+
+Still local for now: the workspace data (shelves, bookings, stock, photos) lives in `data/db.json` / `localStorage`. The tables for it are already in `schema.sql`; moving `src/lib/store.tsx` onto them is the next step.
+
+## Frontend stack
+
+React 19, Vite, Tailwind v4 (utilities only; the hand-written CSS lives in a `legacy` cascade layer below them), Motion, Lucide icons. Effects come from the shadcn registries in `components.json` (Magic UI, Motion Primitives, Aceternity, React Bits, Animate UI) in `src/components/fx` and `src/components/animate-ui`. The hero light is a WebGPU shader (`src/fx/shoplight.wgsl`) rendered with [vgpu](https://vgpu.sh), with a CSS gradient where WebGPU is unavailable.
+
+## Live vs simulated
+
+| Area | Status |
+| --- | --- |
+| Checkout and receipts | Simulated. No gateway, no real money. |
+| Retailer assistant | Rule-based parser, validated against recorded stock. No LLM. Always asks for confirmation. |
+| Supplier matching, performance insights | Deterministic rules from recorded figures. |
+| Photo assessment of new uploads | No vision provider. Real checks only for duplicate file, darkness and blur; otherwise "Awaiting review" for admin to decide. |
+| Seeded photo assessments | Labelled "Sample assessment". |
+| Store and shelf imagery | Real photographs, 2048 px (Wikimedia Commons stand-ins, credited at `/credits`) until stores upload their own. Pack art is drawn in code. |
+
+Money is integer paise throughout; a missed day on a ₹10,000 / 14-day trial credits ₹714.29, capped so total credits never exceed the fee. A day is never both credited and extended.

@@ -1,0 +1,138 @@
+/* Log in and sign up. New `au-` names, so the old `.auth*` rules in site.css no longer apply. */
+@layer legacy {
+  .au { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); min-height: 100svh; background: var(--ivory); color: var(--ink); }
+
+  /* ---------- form column ---------- */
+  .au-main { display: flex; flex-direction: column; gap: 32px; min-width: 0; padding: 20px clamp(20px, 5vw, 64px); }
+  .au-logo { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 44px; font: 500 20px/1 var(--display); letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
+  .au-logo .mark { width: 22px; height: 22px; flex: none; background: var(--oxblood);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2.5' width='20' height='5.5' rx='2.75'/%3E%3Crect x='2' y='9.25' width='14' height='5.5' rx='2.75'/%3E%3Crect x='2' y='16' width='8' height='5.5' rx='2.75'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2.5' width='20' height='5.5' rx='2.75'/%3E%3Crect x='2' y='9.25' width='14' height='5.5' rx='2.75'/%3E%3Crect x='2' y='16' width='8' height='5.5' rx='2.75'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .au-body { width: min(400px, 100%); margin: auto; display: flex; flex-direction: column; gap: 20px; }
+  .au-h { font: 500 clamp(30px, 2.5vw, 36px)/1.1 var(--display); letter-spacing: -.02em; }
+  .au-sub { margin-top: 8px; color: var(--muted); font-size: 15px; }
+  .au-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+  .au-foot a { color: inherit; text-underline-offset: 3px; }
+  .au-foot a:hover { color: var(--ink); }
+  .au-switch { font-size: 14px; color: var(--muted); }
+  .au-switch a { color: var(--ink); font-weight: 500; text-underline-offset: 3px; }
+  .au-switch a:hover { color: var(--oxblood); }
+
+  /* ---------- Continue with Google (Google's light-theme button: white, #747775 stroke, #1F1F1F text) ---------- */
+  .au-google { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px;
+    background: #FFFFFF; color: #1F1F1F; border: 1px solid #747775; border-radius: 4px; font: 500 14px/20px Roboto, var(--sans); letter-spacing: .25px; cursor: pointer; transition: box-shadow 160ms ease-out; }
+  .au-google::after { content: ''; position: absolute; inset: 0; background: #303030; opacity: 0; transition: opacity 160ms ease-out; pointer-events: none; }
+  .au-google:hover { box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15); }
+  .au-google:hover::after { opacity: .08; }
+  .au-google:active::after, .au-google:focus-visible::after { opacity: .12; }
+  .au-google svg { width: 20px; height: 20px; flex: none; }
+  .au-note { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--info-bg); color: var(--info); font-size: 14px; }
+
+  .au-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  .au-or::before, .au-or::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
+
+  /* ---------- fields ---------- */
+  .au-form { display: flex; flex-direction: column; gap: 16px; }
+  .au-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .au-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .au-field > label { font-size: 14px; font-weight: 500; color: var(--ink); }
+  .au :is(input[type='text'], input[type='email'], input[type='password'], select) { width: 100%; min-height: 44px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-sm); font-size: 15px; transition: border-color 160ms ease-out, box-shadow 160ms ease-out; }
+  .au :is(input, select):hover { border-color: rgba(31, 27, 24, .34); }
+  .au :is(input, select):focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--oxblood) 18%, transparent); }
+  .au :is(input, select)[aria-invalid='true'] { border-color: var(--bad); background: #FFF8F7; }
+  .au :is(input, select)[aria-invalid='true']:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 16%, transparent); }
+  .au-err { color: var(--bad); font-size: 13px; }
+  .au-hint { color: var(--muted); font-size: 13px; }
+  .au-pw { position: relative; display: block; }
+  .au-pw input { padding-right: 48px; }
+  .au-pw button { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer; transition: color 160ms ease-out; }
+  .au-pw button:hover { color: var(--ink); }
+  .au-alert { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-size: 14px; }
+  .au-submit { margin-top: 4px; }
+  .au-submit[aria-busy='true'] { cursor: progress; }
+
+  /* ---------- role switch ---------- */
+  .au-roles { position: relative; display: flex; padding: 4px; background: var(--surface); border-radius: 8px; }
+  .au-role { position: relative; z-index: 1; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; background: transparent; border: 0; border-radius: var(--radius-sm); font: 500 14px/1 var(--sans); color: var(--muted); cursor: pointer; transition: color 160ms ease-out; }
+  .au-role:hover, .au-role.on { color: var(--ink); }
+  .au-tab-hl { background: var(--paper); border-radius: var(--radius-sm); box-shadow: 0 1px 2px rgba(31, 27, 24, .12), 0 0 0 1px rgba(31, 27, 24, .04); }
+
+  /* ---------- demo accounts ---------- */
+  .au-demo { display: flex; flex-direction: column; gap: 12px; padding-top: 20px; border-top: 1px solid var(--rule); }
+  .au-demo h2 { font: 500 15px/1.3 var(--sans); }
+  .au-demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .au-demo-grid button { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 9px 12px; text-align: left; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-sm); cursor: pointer; transition: border-color 160ms ease-out, box-shadow 160ms ease-out; }
+  .au-demo-grid button:hover { border-color: rgba(31, 27, 24, .45); box-shadow: 0 1px 2px rgba(31, 27, 24, .06), 0 12px 32px -20px rgba(31, 27, 24, .35); }
+  .au-demo-grid button:active { border-color: var(--ink); }
+  .au-demo-grid button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .au-demo-grid b { font-size: 14px; font-weight: 500; }
+  .au-demo-grid small { font-size: 12px; color: var(--muted); }
+  .au-demo code { font: 400 12px/1 var(--mono); padding: 2px 5px; border: 0; border-radius: 4px; background: var(--surface); color: var(--ink); }
+
+  /* ---------- showcase: the store photograph fills the panel, the live listing sits on it ---------- */
+  .au-show { box-sizing: border-box; position: sticky; top: 0; height: 100svh; min-height: 640px; padding: 12px 12px 12px 0; display: flex; }
+  .au-card { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; background: #1C1916; border-radius: 14px; overflow: hidden; isolation: isolate; }
+  .au-photo { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+  .au-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* a plain floor of shade under the card so the photo's busiest part never fights the text */
+  .au-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 17, 14, .28) 0%, rgba(20, 17, 14, 0) 22%, rgba(20, 17, 14, 0) 45%, rgba(20, 17, 14, .62) 100%); pointer-events: none; }
+  .au-tag { position: absolute; top: 20px; left: 20px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--paper); color: var(--ink); border-radius: 999px; font: 500 13px/1 var(--sans); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+  .au-tag i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .au-slide { margin: 0 20px; max-width: 720px; background: var(--paper); border-radius: var(--radius); box-shadow: 0 2px 4px rgba(0,0,0,.12), 0 24px 48px -24px rgba(0,0,0,.55); }
+  .au-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 28px; align-items: start; padding: 20px 22px 18px; }
+  .au-text h2 { font: 500 22px/1.15 var(--display); letter-spacing: -.01em; }
+  .au-where { margin-top: 4px; font-size: 14px; color: var(--muted); }
+  .au-rows { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid var(--rule-s); }
+  .au-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--rule-s); font-size: 14px; }
+  .au-rows .num { font: 400 13px/1.5 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .au-rows li.total { font-weight: 500; }
+  .au-rows li.total .num { font-weight: 500; color: var(--oxblood); }
+  .au-pg-note { margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+  /* the key under the board already says "N cm free"; at this size the in-board label overflows narrow gaps */
+  .au-pg .pg-free span { display: none; }
+  .au-ctrl { display: flex; align-items: center; gap: 6px; padding: 12px 20px 18px; color: #fff; }
+  .au-ctrl > button { width: 40px; height: 40px; display: grid; place-items: center; flex: none; background: var(--paper); color: var(--ink); border: 0; border-radius: 50%; cursor: pointer; transition: transform 160ms ease-out, background 160ms ease-out; }
+  .au-ctrl > button:hover { background: var(--ivory); }
+  .au-ctrl > button:active { transform: scale(.95); }
+  .au-dots { display: flex; align-items: center; margin-left: 8px; }
+  .au-dots button { height: 40px; padding: 0 4px; display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
+  .au-dots .bar { display: block; width: 6px; height: 6px; overflow: hidden; border-radius: 3px; background: rgba(255,255,255,.45); transition: width 240ms var(--ease), background 160ms ease-out; }
+  .au-dots button:hover .bar { background: rgba(255,255,255,.75); }
+  .au-dots button[aria-current='true'] .bar { width: 28px; background: rgba(255,255,255,.35); }
+  .au-dots .fill { display: block; width: 100%; height: 100%; background: #fff; transform-origin: left; animation: au-fill var(--au-dur, 7s) linear forwards; }
+  .au-show.is-paused .fill { animation-play-state: paused; }
+  .au-count { margin-left: auto; font: 400 12px/1 var(--mono); color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
+  @keyframes au-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  /* no auto-advance: the fill never ends, so the slide never moves on by itself */
+  @media (prefers-reduced-motion: reduce) { .au-dots .fill { animation: none; } }
+
+  .au-google:disabled { cursor: progress; opacity: .8; }
+  .au-cb { min-height: 100svh; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ivory); color: var(--muted); font-size: 15px; }
+
+  @media (max-width: 1180px) {
+    .au-info { grid-template-columns: 1fr; }
+    .au-pg .planogram { max-width: 420px; }
+  }
+
+  /* ---------- tablet and phone: form first, the showcase as a compact strip under it ---------- */
+  @media (max-width: 999px) {
+    .au { grid-template-columns: minmax(0, 1fr); }
+    .au-main { padding-bottom: 8px; }
+    .au-show { position: static; height: auto; min-height: 0; padding: 8px clamp(16px, 5vw, 64px) 32px; }
+    .au-card { max-width: 560px; margin: 0 auto; padding-top: 56%; }
+    .au-photo { bottom: auto; height: 0; padding-top: 56%; }
+    .au-slide { margin: 0; border-radius: 0; box-shadow: none; }
+    .au-ctrl { background: #1C1916; }
+    .au-info { padding: 16px 16px 4px; }
+    .au-pg, .au-dots { display: none; }
+    .au-ctrl { padding: 8px 12px 12px; }
+    .au-ctrl > button { width: 44px; height: 44px; }
+  }
+  @media (max-width: 600px) {
+    .au-main { gap: 24px; padding: 12px 16px 8px; }
+    .au-show { padding-inline: 16px; }
+    .au :is(input[type='text'], input[type='email'], input[type='password'], select) { font-size: 16px; }
+    .au-demo-grid { grid-template-columns: 1fr; }
+    .au-row2 { grid-template-columns: 1fr; }
+  }
+}
