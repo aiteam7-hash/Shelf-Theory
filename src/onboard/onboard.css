@@ -79,7 +79,12 @@
   .ob-input button[type='submit'] { background: var(--oxblood); border-color: var(--oxblood); color: #fff; }
   .ob-input button:disabled { opacity: .45; cursor: default; }
   .ob-input button.is-on { background: var(--ok); border-color: var(--ok); color: #fff; }
-  .ob-hint { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--info-bg); color: var(--info); font-size: 14px; }
+  .ob-unlock { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; border: 0; border-radius: var(--radius); background: var(--oxblood); color: #fff; cursor: pointer; animation: ob-nudge 2s ease-in-out infinite; }
+  .ob-unlock span { display: flex; flex-direction: column; gap: 2px; }
+  .ob-unlock b { font: 600 15px/1.2 var(--sans); }
+  .ob-unlock small { font-size: 12.5px; opacity: .85; }
+  .ob-unlock:hover { background: var(--oxblood-d); }
+  @keyframes ob-nudge { 50% { transform: translateY(-2px); box-shadow: 0 8px 18px -10px rgba(184, 56, 31, .7); } }
   .ob-err { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-size: 14px; }
   .ob-progress { height: 3px; border-radius: 2px; background: var(--rule); overflow: hidden; }
   .ob-progress span { display: block; height: 100%; background: var(--oxblood); transition: width 300ms ease-out; }
@@ -100,7 +105,7 @@
     @keyframes ob-talk { 0%, 100% { height: 6px; } 50% { height: 18px; } }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ob-orb *, .ob-caret, .ob-status span { animation: none !important; }
+    .ob-orb *, .ob-caret, .ob-status span, .ob-unlock { animation: none !important; }
   }
 
   /* ---------- tour ---------- */

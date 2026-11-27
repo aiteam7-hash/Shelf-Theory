@@ -225,8 +225,9 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     setBlocked(false)
     voiceRef.current = true
     setVoice(true)
-    // tapping an answer moves on to the next question, which is spoken anyway
-    if ((target as HTMLElement | null)?.closest?.('button, input, label, select, textarea')) return
+    // tapping an answer moves on to the next question, which is spoken anyway; the "hear Arjun" button repeats this one
+    const el = target as HTMLElement | null
+    if (!el?.closest?.('[data-unlock]') && el?.closest?.('button, input, label, select, textarea')) return
     const line = [...msgs].reverse().find((m) => m.from === 'agent')
     if (!line) return
     void (async () => {
@@ -374,7 +375,15 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
             </div>
 
             <div className="ob-reply">
-              {blocked && <p className="ob-hint">Tap anywhere to hear Arjun, or just type.</p>}
+              {blocked && (
+                <button type="button" className="ob-unlock" data-unlock>
+                  <Volume2 size={20} aria-hidden />
+                  <span>
+                    <b>Tap to hear Arjun</b>
+                    <small>Your browser keeps pages silent until you tap once. Or just type your answers.</small>
+                  </span>
+                </button>
+              )}
               {error && <p className="ob-err" role="alert">{error}</p>}
               {q && !typing && (
                 <motion.div key={q.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>

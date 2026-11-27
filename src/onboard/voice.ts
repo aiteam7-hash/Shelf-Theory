@@ -54,7 +54,11 @@ export async function speak(text: string, onWord?: (i: number) => void): Promise
   const s = synth()
   if (!s) return false
   const v = await voice()
-  s.cancel()
+  // Chrome can silently drop an utterance queued in the same tick as cancel(): cancel only when needed, then let it settle
+  if (s.speaking || s.pending) {
+    s.cancel()
+    await new Promise((r) => window.setTimeout(r, 80))
+  }
   return new Promise((res) => {
     const u = new SpeechSynthesisUtterance(text)
     // Chrome drops end events for utterances it has garbage-collected: hold on to it until it is done
@@ -62,6 +66,7 @@ export async function speak(text: string, onWord?: (i: number) => void): Promise
     if (v) u.voice = v
     u.lang = v?.lang ?? 'en-IN'
     u.rate = 1
+    u.volume = 1
     u.pitch = lowPitch ? 0.8 : 1
     let started = false
     let finished = false
