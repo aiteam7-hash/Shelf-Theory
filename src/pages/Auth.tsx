@@ -225,7 +225,7 @@ function AuthShell({ children, side }: { children: ReactNode; side: ReactNode })
           </motion.div>
           <p className="au-foot">
             <span>{supabaseReady ? 'Sign-in by Google, through Supabase.' : 'Demo mode: Supabase is not connected yet.'}</span>
-            <Link to="/credits">Photo credits</Link>
+            <span className="au-legal"><Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/credits">Photo credits</Link></span>
           </p>
         </main>
         {side}

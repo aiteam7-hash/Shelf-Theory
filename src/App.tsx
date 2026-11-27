@@ -11,6 +11,7 @@ import ShelfDetail from './pages/ShelfDetail'
 import { StoreProfile, SupplierProfile, ForRetailers } from './pages/Profiles'
 import Checkout from './pages/Checkout'
 import Credits from './pages/Credits'
+import { Privacy, Terms } from './pages/Legal'
 // workspaces load on first visit, so the public site ships less JavaScript
 const SupplierApp = lazy(() => import('./workspace/supplier'))
 const RetailerApp = lazy(() => import('./workspace/retailer'))
@@ -127,6 +128,8 @@ function FooterLinks() {
       <div className="site-f__legal">
         <span>© {new Date().getFullYear()} Shelf Theory</span>
         {/* CC BY and CC BY-SA: the photographs' authors and licences are listed on /credits */}
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/terms">Terms</Link>
         <Link to="/credits">Photographs via Wikimedia Commons</Link>
       </div>
     </>
@@ -232,6 +235,8 @@ export default function App() {
           <Route path="/suppliers/:id" element={<SupplierProfile />} />
           <Route path="/for-retailers" element={<ForRetailers />} />
           <Route path="/credits" element={<Credits />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="/checkout/:id" element={<RequireRole role="supplier"><Checkout /></RequireRole>} />
         </Route>
         <Route path="/login" element={<Login />} />
