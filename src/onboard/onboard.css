@@ -79,6 +79,7 @@
   .ob-input button[type='submit'] { background: var(--oxblood); border-color: var(--oxblood); color: #fff; }
   .ob-input button:disabled { opacity: .45; cursor: default; }
   .ob-input button.is-on { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .ob-hint { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--info-bg); color: var(--info); font-size: 14px; }
   .ob-err { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-size: 14px; }
   .ob-progress { height: 3px; border-radius: 2px; background: var(--rule); overflow: hidden; }
   .ob-progress span { display: block; height: 100%; background: var(--oxblood); transition: width 300ms ease-out; }

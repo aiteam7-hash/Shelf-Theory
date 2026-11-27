@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Camera, Check, Keyboard, Mic, MicOff, Send, Volume2, VolumeX } from 'lucide-react'
+import { Camera, Check, Mic, MicOff, Send, Volume2, VolumeX } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { saveProduct, saveShelf } from '../lib/actions'
 import { downscale } from '../components/ui'
@@ -67,6 +67,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
   const script: Ask[] = role === 'supplier' ? BRAND : STORE
   const first = name.split(' ')[0] || 'there'
   const [started, setStarted] = useState(false)
+  const [blocked, setBlocked] = useState(false) // the browser refused speech until the page is tapped
   const [voice, setVoice] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [shown, setShown] = useState(0) // characters of the latest agent message on screen
@@ -111,8 +112,15 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     }, 28)
     if (voiceRef.current) {
       setMode('speaking')
-      await speak([line, ...(list ?? [])].join('. '), (i) => setShown((s) => Math.max(s, Math.min(line.length, i + 12))))
+      const heard = await speak([line, ...(list ?? [])].join('. '), (i) => setShown((s) => Math.max(s, Math.min(line.length, i + 12))))
       if (alive.current) setMode('idle')
+      if (!heard && alive.current && voiceRef.current) {
+        // blocked: carry on as a typed chat; the first tap on the page switches the voice on
+        voiceRef.current = false
+        setVoice(false)
+        setBlocked(true)
+        await new Promise((r) => window.setTimeout(r, line.length * 10))
+      }
     } else await new Promise((r) => window.setTimeout(r, line.length * 14 + 250))
     window.clearInterval(tick)
     if (alive.current) setShown(line.length)
@@ -194,13 +202,40 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     setStep((s) => s + 1)
   }
 
-  const begin = async (withVoice: boolean) => {
-    // the click is the user gesture browsers need before speech is allowed
+  // starts by itself, talking if the browser allows it; otherwise as a typed chat until the first tap
+  const began = useRef(false)
+  useEffect(() => {
+    if (began.current) return
+    began.current = true
+    const withVoice = canSpeak()
     setVoice(withVoice)
     voiceRef.current = withVoice
     setStarted(true)
-    await say(`Hey ${first}, welcome to Shelf Theory! I'm ${AGENT}. I'll set up ${business} with you in about a minute. ${withVoice && canListen() ? 'Just answer out loud, or tap an option.' : 'Tap an option or type your answer.'}`)
-    if (alive.current) setStep(0)
+    void (async () => {
+      await say(`Hey ${first}, welcome to Shelf Theory! I'm ${AGENT}. I'll set up ${business} with you in about a minute. ${canListen() ? 'Just answer out loud, or tap an option.' : 'Tap an option or type your answer.'}`)
+      if (alive.current) setStep(0)
+    })()
+    // once, on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** First tap or key anywhere: the browser now allows speech, so switch the voice on and repeat the question. */
+  const unlock = (target: EventTarget | null) => {
+    if (!blocked) return
+    setBlocked(false)
+    voiceRef.current = true
+    setVoice(true)
+    // tapping an answer moves on to the next question, which is spoken anyway
+    if ((target as HTMLElement | null)?.closest?.('button, input, label, select, textarea')) return
+    const line = [...msgs].reverse().find((m) => m.from === 'agent')
+    if (!line) return
+    void (async () => {
+      setMode('speaking')
+      await speak([line.text, ...(line.list ?? [])].join('. '))
+      if (!alive.current) return
+      setMode('idle')
+      if (q && q.kind !== 'photo') void hear((t) => voiceAnswer(q, t))
+    })()
   }
 
   const finish = async () => {
@@ -270,10 +305,10 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
 
   const last = msgs[msgs.length - 1]
   const typing = last?.from === 'agent' && shown < last.text.length
-  const status = mode === 'speaking' ? 'Speaking' : mode === 'listening' ? 'Listening…' : started ? (voice ? 'Your turn' : 'Voice off') : 'Ready'
+  const status = mode === 'speaking' ? 'Speaking' : mode === 'listening' ? 'Listening…' : blocked ? 'Tap to hear me' : started ? (voice ? 'Your turn' : 'Voice off') : 'Ready'
 
   return (
-    <motion.div className="ob" role="dialog" aria-modal="true" aria-label={`${AGENT}, your Shelf Theory guide`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+    <motion.div className="ob" role="dialog" aria-modal="true" aria-label={`${AGENT}, your Shelf Theory guide`} onPointerDownCapture={(e) => unlock(e.target)} onKeyDownCapture={(e) => unlock(e.target)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
       <aside className="ob-side" style={{ backgroundImage: `url(${photoSrc(role === 'supplier' ? 'biscuit-aisle' : 'grocery-sacks', true)})` }}>
         <div className="ob-side__shade" />
         <div className="ob-agent">
@@ -294,7 +329,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
           </p>
           {mode === 'listening' && heard && <p className="ob-heard">“{heard}”</p>}
         </div>
-        {started && (
+        {(
           <div className="ob-side__ctrl">
             {canSpeak() && (
               <button type="button" onClick={toggleVoice} aria-pressed={voice}>
@@ -308,26 +343,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
       </aside>
 
       <section className="ob-chat">
-        {!started ? (
-          <div className="ob-start">
-            <h2>Hey {first}, welcome to Shelf Theory!</h2>
-            <p>
-              I'm {AGENT}. A few quick questions about {role === 'supplier' ? 'your products' : 'your shelf'} and your workspace is ready{role === 'supplier' ? ', with your first product in the catalogue' : ', with your shelf listed for brands'}.
-            </p>
-            <div className="ob-start__btns">
-              {canSpeak() && (
-                <button type="button" className="btn accent lg" onClick={() => begin(true)}>
-                  <Mic size={18} aria-hidden /> Talk with {AGENT}
-                </button>
-              )}
-              <button type="button" className="btn quiet lg" onClick={() => begin(false)}>
-                <Keyboard size={18} aria-hidden /> Type instead
-              </button>
-            </div>
-            <p className="ob-small">{canListen() ? 'Your browser will ask to use the microphone. Nothing is recorded or stored; only the words you say are used.' : 'Voice answers need Chrome or Edge; you can still hear Arjun and tap your answers.'}</p>
-            <button type="button" className="ob-link" onClick={onSkip}>Skip and go to my dashboard</button>
-          </div>
-        ) : (
+        {(
           <>
             <div className="ob-log" ref={scroller}>
               <AnimatePresence initial={false}>
@@ -358,6 +374,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
             </div>
 
             <div className="ob-reply">
+              {blocked && <p className="ob-hint">Tap anywhere to hear Arjun, or just type.</p>}
               {error && <p className="ob-err" role="alert">{error}</p>}
               {q && !typing && (
                 <motion.div key={q.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>

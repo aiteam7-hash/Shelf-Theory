@@ -46,10 +46,13 @@ async function voice() {
 export const canSpeak = () => !!synth()
 export const voiceName = async () => (await voice())?.name ?? null
 
-/** Speaks and resolves when done. `onWord` gets the character index as each word starts, for live captions. */
-export async function speak(text: string, onWord?: (i: number) => void): Promise<void> {
+/**
+ * Speaks and resolves when done: true if it was heard, false if the browser blocked it (no click on the page yet)
+ * or has no voice. `onWord` gets the character index as each word starts, for live captions.
+ */
+export async function speak(text: string, onWord?: (i: number) => void): Promise<boolean> {
   const s = synth()
-  if (!s) return
+  if (!s) return false
   const v = await voice()
   s.cancel()
   return new Promise((res) => {
@@ -62,21 +65,23 @@ export async function speak(text: string, onWord?: (i: number) => void): Promise
     u.pitch = lowPitch ? 0.8 : 1
     let started = false
     let finished = false
-    const done = () => {
+    const done = (heard = started) => {
       if (finished) return
       finished = true
       window.clearInterval(watch)
       window.clearTimeout(cap)
+      window.clearTimeout(gate)
       if (live === u) live = null
-      res()
+      res(heard)
     }
     u.onstart = () => (started = true)
     u.onboundary = (e) => {
       started = true
       if (e.name === 'word') onWord?.(e.charIndex)
     }
-    u.onend = done
-    u.onerror = done
+    u.onend = () => done(true)
+    // 'not-allowed': Chrome and Edge refuse speech until the visitor has clicked or tapped the page
+    u.onerror = (e) => done(e.error === 'interrupted' || e.error === 'canceled' ? started : false)
     // backups when no end event comes: the engine has gone quiet, or far longer than the words could take
     const watch = window.setInterval(() => {
       if (s.speaking) started = true
@@ -84,7 +89,14 @@ export async function speak(text: string, onWord?: (i: number) => void): Promise
       // Google's network voices stop after ~15 s unless nudged; local voices must not be paused
       if (/Google/.test(v?.name ?? '') && s.speaking) (s.pause(), s.resume())
     }, 400)
-    const cap = window.setTimeout(done, 4000 + text.split(/\s+/).length * 600)
+    const cap = window.setTimeout(() => done(), 4000 + text.split(/\s+/).length * 600)
+    // nothing audible after 2.5 s: treat as blocked rather than make the visitor wait in silence
+    const gate = window.setTimeout(() => {
+      if (!started && !s.speaking) {
+        s.cancel()
+        done(false)
+      }
+    }, 2500)
     s.speak(u)
   })
 }
