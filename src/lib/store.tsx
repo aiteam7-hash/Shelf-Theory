@@ -35,7 +35,8 @@ interface Ctx {
   user: Account | null
   accounts: Account[]
   signInAs: (account: Account) => void
-  signInGoogle: (g: GoogleIdentity, profile: SignupInput | null) => GoogleResult
+  /** `admin`: Supabase's profiles row says admin, which outranks the brand or store this browser remembers. */
+  signInGoogle: (g: GoogleIdentity, profile: SignupInput | null, admin?: boolean) => GoogleResult
   signOut: () => void
 }
 const StoreCtx = createContext<Ctx>(null as any)
@@ -172,8 +173,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [setSession],
   )
   const signInGoogle = useCallback(
-    (g: GoogleIdentity, profile: SignupInput | null): GoogleResult => {
+    (g: GoogleIdentity, profile: SignupInput | null, admin = false): GoogleResult => {
       const known = findAccount(accounts, g.email)
+      if (admin && known?.role !== 'admin') {
+        const a: Account = { ...(known ?? newAccount({ role: 'supplier', business: '', neighbourhood: '' }, g, '')), role: 'admin', supplierId: undefined, storeId: undefined }
+        const next = [...accounts.filter((x) => x.id !== a.id), a]
+        setAccounts(next)
+        saveAccounts(next)
+        signInAs(a)
+        return { ok: true, account: a, created: !known }
+      }
       if (known) {
         signInAs(known)
         return { ok: true, account: known, created: false }

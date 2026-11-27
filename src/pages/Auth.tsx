@@ -5,7 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { DEMO_ACCOUNTS, HOME, NEIGHBOURHOODS, savePending, takePending, validateSignup, type GoogleIdentity, type SignupInput } from '../lib/auth'
-import { currentGoogleUser, googleSignIn, saveProfile, supabaseReady } from '../lib/supabase'
+import { currentGoogleUser, googleSignIn, isAdminProfile, saveProfile, supabaseReady } from '../lib/supabase'
 import { bookingMoney, byId, matchSuppliers, maxFronts, type BookingMoney } from '../lib/logic'
 import { rupees } from '../lib/format'
 import { PHOTOS, photoSet, photoSrc, storePhoto } from '../lib/photos'
@@ -483,7 +483,7 @@ export function AuthCallback() {
         const g = await currentGoogleUser()
         if (!g) return fail('Google sign-in did not complete. Try again.')
         const profile = takePending()
-        const r = signInGoogle(g, profile)
+        const r = signInGoogle(g, profile, await isAdminProfile())
         if (!r.ok) return nav('/signup?finish=1', { replace: true })
         if (r.created && profile) void saveProfile(profile)
         toast(r.created ? `Welcome to Shelf Theory, ${firstName(g.name)}.` : `Welcome back, ${firstName(g.name)}.`)

@@ -35,6 +35,19 @@ export async function currentGoogleUser(): Promise<GoogleUser | null> {
   return { email: u.email.toLowerCase(), name: m.full_name ?? m.name ?? u.email.split('@')[0], avatar: m.avatar_url }
 }
 
+/** True when public.profiles marks this user admin (set by hand in the SQL editor; the browser cannot grant it). */
+export async function isAdminProfile(): Promise<boolean> {
+  try {
+    const sb = await supabase()
+    const { data: u } = await sb.auth.getUser()
+    if (!u.user) return false
+    const { data } = await sb.from('profiles').select('role').eq('id', u.user.id).maybeSingle()
+    return data?.role === 'admin'
+  } catch {
+    return false
+  }
+}
+
 /** Writes the role and business to public.profiles (see supabase/schema.sql). Failures are logged, not fatal: the local workspace still opens. */
 export async function saveProfile(p: { role: string; business: string; neighbourhood?: string }) {
   try {
