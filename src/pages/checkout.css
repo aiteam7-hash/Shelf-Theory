@@ -1,0 +1,76 @@
+/* The paid receipt as a ticket: a foil face, a perforation with punched notches, and a stub with the totals. */
+@layer legacy {
+  .co-ticket {
+    --co-notch: 11px;
+    display: flex; flex-direction: column;
+    /* the outline and shadow follow the punched shape, which a border and box-shadow cannot */
+    filter: drop-shadow(0 0 .5px rgba(31, 27, 24, .45)) drop-shadow(0 1px 1px rgba(31, 27, 24, .05)) drop-shadow(0 14px 20px rgba(31, 27, 24, .1));
+  }
+  .co-face, .co-stub { background: var(--paper); }
+  .co-face {
+    display: flex; flex-direction: column; gap: 18px; padding: 24px 24px 26px;
+    border-radius: var(--radius) var(--radius) 0 0;
+    -webkit-mask: radial-gradient(circle var(--co-notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle var(--co-notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle var(--co-notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle var(--co-notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
+  }
+  .co-stub {
+    position: relative; display: flex; flex-direction: column; gap: 14px; padding: 22px 24px 24px;
+    border-radius: 0 0 var(--radius) var(--radius);
+    -webkit-mask: radial-gradient(circle var(--co-notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle var(--co-notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle var(--co-notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle var(--co-notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
+  }
+  /* the perforation: round punches between the notches */
+  .co-stub::before {
+    content: ''; position: absolute; top: 0; left: calc(var(--co-notch) + 8px); right: calc(var(--co-notch) + 8px); height: 2px;
+    background: radial-gradient(circle, var(--rule) 1px, transparent 1.4px) 0 50% / 8px 2px repeat-x;
+  }
+
+  .co-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 0; }
+  .co-facts > div { min-width: 0; }
+  .co-facts dt { font: 500 12px/1.3 var(--sans); color: var(--muted); }
+  .co-facts dd { margin: 3px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .co-facts .co-no { grid-column: 1 / -1; padding-bottom: 14px; border-bottom: 1px solid var(--rule-s); }
+  .co-facts .co-no dd { font-size: 24px; line-height: 1.15; letter-spacing: .04em; }
+
+  /* an inked rubber stamp; the foil passes over it like the rest of the face */
+  .co-stamp {
+    position: absolute; top: 74px; right: 22px;
+    padding: 5px 12px 4px; border: 2px solid currentColor; border-radius: var(--radius-sm);
+    outline: 1px solid currentColor; outline-offset: 2px;
+    color: var(--oxblood); opacity: .82;
+    font: 500 15px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase;
+    transform: rotate(-8deg); pointer-events: none;
+  }
+
+  /* HoloCard: the foil sits under the content, above the paper */
+  .holo { position: relative; isolation: isolate; --hx: 78%; --hy: 16%; --ho: .35; }
+  .holo-canvas, .holo-foil { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; border-radius: inherit; }
+  .holo-canvas { display: block; opacity: 0; transition: opacity .3s ease-out; }
+  .holo[data-foil='gpu'] .holo-canvas { opacity: 1; }
+  .holo[data-foil='gpu'] .holo-foil { opacity: 0; }
+  /* CSS foil without WebGPU: a warm sweep and fine grooves gathered around the light */
+  .holo-foil {
+    opacity: calc(.45 + var(--ho) * .55);
+    transition: opacity .3s ease-out;
+    background:
+      radial-gradient(circle at var(--hx) var(--hy), rgba(214, 178, 120, .26), rgba(184, 56, 31, .05) 30%, transparent 58%),
+      linear-gradient(115deg, transparent calc(var(--hx) - 34%), rgba(231, 205, 160, .3) var(--hx), rgba(168, 134, 79, .12) calc(var(--hx) + 8%), transparent calc(var(--hx) + 30%));
+  }
+  .holo-foil::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit;
+    background: repeating-linear-gradient(115deg, transparent 0 3px, rgba(168, 134, 79, .14) 3px 4px);
+    -webkit-mask: radial-gradient(circle at var(--hx) var(--hy), #000, transparent 55%);
+    mask: radial-gradient(circle at var(--hx) var(--hy), #000, transparent 55%);
+  }
+
+  @media (max-width: 560px) {
+    .co-face { padding: 18px 18px 22px; }
+    .co-stub { padding: 20px 18px 18px; }
+    .co-stamp { top: 66px; right: 16px; }
+    .co-facts .co-no dd { font-size: 20px; }
+  }
+}

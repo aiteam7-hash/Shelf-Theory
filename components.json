@@ -4,7 +4,7 @@
   "rsc": false,
   "tsx": true,
   "tailwind": { "config": "", "css": "src/tw.css", "baseColor": "stone", "cssVariables": true, "prefix": "" },
-  "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/fx", "lib": "@/lib", "hooks": "@/hooks" },
+  "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/ui", "lib": "@/lib", "hooks": "@/hooks" },
   "iconLibrary": "lucide",
   "registries": {
     "@magicui": "https://magicui.design/r/{name}",

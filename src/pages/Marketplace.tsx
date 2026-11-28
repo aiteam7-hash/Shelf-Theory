@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
+import { List, Map as MapIcon } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { ShelfCard, locationKind } from '../components/ShelfCard'
 import { Empty } from '../components/ui'
+import { StoreMap } from '../components/StoreMap'
 import { addDays, today } from '../lib/format'
 import './market.css'
 
@@ -46,6 +48,18 @@ export default function Marketplace() {
       return true
     })
   }, [db.shelves, db.stores, q, cat, loc, dur, date, budget])
+  const [view, setView] = useState<'list' | 'map'>('list')
+  const [hover, setHover] = useState<string>()
+  const [picked, setPicked] = useState<string>()
+  const pickTimer = useRef<number>(undefined)
+  useEffect(() => () => clearTimeout(pickTimer.current), [])
+  // a pin was clicked: bring that store's first card into view and mark its cards for a moment
+  const pick = (storeId: string) => {
+    setPicked(storeId)
+    clearTimeout(pickTimer.current)
+    pickTimer.current = window.setTimeout(() => setPicked(undefined), 2400)
+    document.querySelector(`.mk-cell[data-store="${CSS.escape(storeId)}"]`)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+  }
   const any = q || cat || loc || dur || date || budget
   const clear = () => setSp({}, { replace: true })
 
@@ -131,10 +145,34 @@ export default function Marketplace() {
           Try a higher fee, a later date or another neighbourhood.
         </Empty>
       ) : (
-        <div className="mk-grid">
-          {list.map((s) => (
-            <ShelfCard key={s.id} shelf={s} store={db.stores.find((x) => x.id === s.storeId)!} />
-          ))}
+        <div className="mk-results" data-view={view}>
+          <div className="mk-view" role="group" aria-label="Show shelves as">
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+              <List size={16} aria-hidden="true" /> List
+            </button>
+            <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
+              <MapIcon size={16} aria-hidden="true" /> Map
+            </button>
+          </div>
+          <div className="mk-grid">
+            {list.map((s) => (
+              <div
+                key={s.id}
+                className="mk-cell"
+                data-store={s.storeId}
+                data-picked={picked === s.storeId || undefined}
+                onMouseEnter={() => setHover(s.storeId)}
+                onMouseLeave={() => setHover(undefined)}
+                onFocus={() => setHover(s.storeId)}
+                onBlur={() => setHover(undefined)}
+              >
+                <ShelfCard shelf={s} store={db.stores.find((x) => x.id === s.storeId)!} />
+              </div>
+            ))}
+          </div>
+          <div className="mk-mapcol">
+            <StoreMap stores={db.stores} shelves={list} height="100%" activeStoreId={hover ?? picked} onSelect={pick} />
+          </div>
         </div>
       )}
     </div>

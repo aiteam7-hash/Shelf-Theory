@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { Boxes, Camera, Inbox, IndianRupee, LayoutPanelTop, Plus, ReceiptText, Sun, Undo2 } from 'lucide-react'
 import { useStore } from '../lib/store'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   type Plan,
   bookingMoney,
@@ -23,6 +24,9 @@ import { Badge, Empty, Flash, Modal, Stepper, bookingLabel, bookingTone, downsca
 import { PhotoView, ProductPack } from '../art/art'
 import { Planogram } from '../components/Planogram'
 import { IdCell, Kpi, PageHead, PhotoDialog, QueryThread, ShelfPhoto, StockLedger, StockBar, Thumb, TrialDetail, WorkspaceShell, productThumb } from './shared'
+import { EarningsByTrial, EarningsOverTime } from './LazyCharts'
+import { earningsByTrial, earningsOverTime } from './series'
+import { Count, Rupees } from './Figure'
 import { StoreShelfCard, greeting } from './LiveShelves'
 import type { Booking, Shelf } from '../lib/types'
 
@@ -157,10 +161,10 @@ function Assistant() {
           {plan.kind === 'proposal' && b && (
             <div className="stack">
               <p><b>{productOf(db, b).name}</b> · {sup!.name} · ends <span className="mono">{fmtDate(b.endDate)}</span></p>
-              <div className="tbl-wrap"><table>
-                <thead><tr><th>Check</th><th className="num">Recorded</th><th className="num">You said</th><th /></tr></thead>
-                <tbody>{plan.checks!.map((c) => <tr key={c.label}><td>{c.label}</td><td className="num">{c.recorded}</td><td className="num">{c.stated}</td><td>{c.stated === '—' ? '' : c.ok ? <Badge tone="ok">Matches</Badge> : <Badge tone="bad">Differs</Badge>}</td></tr>)}</tbody>
-              </table></div>
+              <Table>
+                <TableHeader><TableRow><TableHead>Check</TableHead><TableHead className="num">Recorded</TableHead><TableHead className="num">You said</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>{plan.checks!.map((c) => <TableRow key={c.label}><TableCell>{c.label}</TableCell><TableCell className="num">{c.recorded}</TableCell><TableCell className="num">{c.stated}</TableCell><TableCell>{c.stated === '—' ? '' : c.ok ? <Badge tone="ok">Matches</Badge> : <Badge tone="bad">Differs</Badge>}</TableCell></TableRow>)}</TableBody>
+              </Table>
               {plan.steps!.length > 0 && (
                 <div>
                   <h3 className="sub-h">What will be recorded</h3>
@@ -546,7 +550,7 @@ function Stock() {
         <>
           <div className="toolbar"><BookingSelect list={active} value={b.id} onChange={setId} /></div>
           <div className="kpis kpis-5">
-            {([['Delivered', s.delivered], ['Sold', s.sold], ['Damaged', s.damaged], ['Returned', s.returned + s.settled], ['Remaining', s.remaining]] as [string, number][]).map(([l, v]) => <div className="kpi" key={l}><small>{l}</small><strong className="num"><Flash value={v}>{v}</Flash></strong></div>)}
+            {([['Delivered', s.delivered], ['Sold', s.sold], ['Damaged', s.damaged], ['Returned', s.returned + s.settled], ['Remaining', s.remaining]] as [string, number][]).map(([l, v]) => <div className="kpi" key={l}><small>{l}</small><strong className="num"><Flash value={v}><Count n={v} /></Flash></strong></div>)}
           </div>
           {s.held > 0 && <p className="callout" style={{ marginTop: 12 }}><span className="mono">{s.held}</span> packs are held for a return and cannot be sold.</p>}
           <div className="grid2 section">
@@ -608,17 +612,17 @@ function Returns() {
     <>
       <PageHead title="Returns" sub="Unsold packs going back to the brand or settled at the brand’s price." actions={<button className="btn accent" disabled={!active.length} onClick={() => setDlg(true)}><Undo2 size={16} aria-hidden /> Start a return</button>} />
       {!rets.length ? <Empty title="No returns">When a trial ends, start a return for the packs left on the shelf.</Empty> : (
-        <div className="tbl-wrap"><table>
-          <thead><tr><th>Trial</th><th className="num">Packs</th><th>Type</th><th>Status</th><th>Started</th></tr></thead>
-          <tbody>{rets.map((r) => { const b = byId(db.bookings, r.bookingId)!; return (
-            <tr key={r.id}>
-              <td><IdCell k={productThumb(productOf(db, b))} title={productOf(db, b).name} sub={supplierOf(db, b).name} to={`/app/retailer/trial/${b.id}`} /></td>
-              <td className="num">{r.status === 'completed' ? r.confirmedQty : r.qty}</td>
-              <td>{r.mode === 'settle' ? <>Settled at <span className="mono">{rupees(productOf(db, b).proceedsPaise)}</span></> : 'Physical return'}</td>
-              <td><Badge tone={r.status === 'completed' ? 'ok' : r.status === 'acknowledged' ? 'info' : 'warn'}>{r.status === 'requested' ? 'Waiting for brand' : r.status === 'acknowledged' ? 'Acknowledged' : 'Completed'}</Badge></td>
-              <td className="mono nowrap">{fmtDate(r.createdAt)}</td>
-            </tr>) })}</tbody>
-        </table></div>
+        <Table>
+          <TableHeader><TableRow><TableHead>Trial</TableHead><TableHead className="num">Packs</TableHead><TableHead>Type</TableHead><TableHead>Status</TableHead><TableHead>Started</TableHead></TableRow></TableHeader>
+          <TableBody>{rets.map((r) => { const b = byId(db.bookings, r.bookingId)!; return (
+            <TableRow key={r.id}>
+              <TableCell><IdCell k={productThumb(productOf(db, b))} title={productOf(db, b).name} sub={supplierOf(db, b).name} to={`/app/retailer/trial/${b.id}`} /></TableCell>
+              <TableCell className="num">{r.status === 'completed' ? r.confirmedQty : r.qty}</TableCell>
+              <TableCell>{r.mode === 'settle' ? <>Settled at <span className="mono">{rupees(productOf(db, b).proceedsPaise)}</span></> : 'Physical return'}</TableCell>
+              <TableCell><Badge tone={r.status === 'completed' ? 'ok' : r.status === 'acknowledged' ? 'info' : 'warn'}>{r.status === 'requested' ? 'Waiting for brand' : r.status === 'acknowledged' ? 'Acknowledged' : 'Completed'}</Badge></TableCell>
+              <TableCell className="mono nowrap">{fmtDate(r.createdAt)}</TableCell>
+            </TableRow>) })}</TableBody>
+        </Table>
       )}
       {dlg && <ReturnDialog list={active} start="" onClose={() => setDlg(false)} />}
     </>
@@ -631,27 +635,51 @@ function Earnings() {
   const paid = bookings.filter((b) => b.paymentId)
   const rows = paid.map((b) => ({ b, m: bookingMoney(db, b) }))
   const tot = rows.reduce((a, r) => ({ fee: a.fee + r.m.retailerFeeShare, margin: a.margin + r.m.retailerMargin, all: a.all + r.m.retailerEarnings }), { fee: 0, margin: 0, all: 0 })
+  const byTrial = earningsByTrial(db, bookings)
+  const overTime = earningsOverTime(db, bookings)
   return (
     <>
       <PageHead title="Earnings" sub="Shelf fees plus your margin on packs sold." />
       <div className="kpis" style={{ marginBottom: 24 }}>
-        <Kpi label="Total earned" value={rupees(tot.all)} />
-        <Kpi label="From shelf fees" value={rupees(tot.fee)} note="after platform commission" />
-        <Kpi label="From sales margin" value={rupees(tot.margin)} note="MRP − brand proceeds" />
+        <Kpi label="Total earned" value={<Rupees paise={tot.all} />} />
+        <Kpi label="From shelf fees" value={<Rupees paise={tot.fee} />} note="after platform commission" />
+        <Kpi label="From sales margin" value={<Rupees paise={tot.margin} />} note="MRP − brand proceeds" />
       </div>
+      {rows.length > 0 && (
+        <div className="grid2" style={{ marginBottom: 24 }}>
+          <section className="panel chart-panel" aria-labelledby="eot-h">
+            <div className="panel-h">
+              <div>
+                <h2 id="eot-h">Earned over time</h2>
+                <p className="hint">Fee share on the day the brand paid, margin on the day each pack sold.</p>
+              </div>
+            </div>
+            <EarningsOverTime rows={overTime} label={`Earnings to date, from ${fmtDate(overTime[0].date)} to ${fmtDate(overTime[overTime.length - 1].date)}: ${rupees(tot.all)}`} />
+          </section>
+          <section className="panel chart-panel" aria-labelledby="ebt-h">
+            <div className="panel-h">
+              <div>
+                <h2 id="ebt-h">Earnings by trial</h2>
+                <p className="hint">Shelf fee share and sales margin for each paid trial.</p>
+              </div>
+            </div>
+            <EarningsByTrial rows={byTrial} label={`Earnings by trial: ${byTrial.map((r) => `${r.label} ${rupees(r.total)}`).join(', ')}`} />
+          </section>
+        </div>
+      )}
       {!rows.length ? <Empty title="No earnings yet" action={<Link className="btn quiet" to="/app/retailer/requests">Review requests</Link>}>Earnings start once a brand pays for a booking you approved.</Empty> : (
-        <div className="tbl-wrap"><table>
-          <thead><tr><th>Trial</th><th className="num">Fee received</th><th className="num">Commission</th><th className="num">Sales margin</th><th className="num">Total</th><th>Payout</th></tr></thead>
-          <tbody>{rows.map(({ b, m }) => (
-            <tr key={b.id}>
-              <td><IdCell k={productThumb(productOf(db, b))} title={productOf(db, b).name} sub={`${supplierOf(db, b).name} · ${bookingLabel[b.status]}`} to={`/app/retailer/trial/${b.id}`} /></td>
-              <td className="num">{rupees(m.retailerFeeShare, true)}</td>
-              <td className="num">−{rupees(m.commission, true)}</td>
-              <td className="num">{rupees(m.retailerMargin)}</td>
-              <td className="num"><b>{rupees(m.retailerEarnings, true)}</b></td>
-              <td>{b.payoutPaid ? <Badge tone="ok">Paid</Badge> : b.status === 'completed' ? <Badge tone="info">Ready to pay</Badge> : <Badge tone="neutral">Accruing</Badge>}</td>
-            </tr>))}</tbody>
-        </table></div>
+        <Table>
+          <TableHeader><TableRow><TableHead>Trial</TableHead><TableHead className="num">Fee received</TableHead><TableHead className="num">Commission</TableHead><TableHead className="num">Sales margin</TableHead><TableHead className="num">Total</TableHead><TableHead>Payout</TableHead></TableRow></TableHeader>
+          <TableBody>{rows.map(({ b, m }) => (
+            <TableRow key={b.id}>
+              <TableCell><IdCell k={productThumb(productOf(db, b))} title={productOf(db, b).name} sub={`${supplierOf(db, b).name} · ${bookingLabel[b.status]}`} to={`/app/retailer/trial/${b.id}`} /></TableCell>
+              <TableCell className="num">{rupees(m.retailerFeeShare, true)}</TableCell>
+              <TableCell className="num">−{rupees(m.commission, true)}</TableCell>
+              <TableCell className="num">{rupees(m.retailerMargin)}</TableCell>
+              <TableCell className="num"><b>{rupees(m.retailerEarnings, true)}</b></TableCell>
+              <TableCell>{b.payoutPaid ? <Badge tone="ok">Paid</Badge> : b.status === 'completed' ? <Badge tone="info">Ready to pay</Badge> : <Badge tone="neutral">Accruing</Badge>}</TableCell>
+            </TableRow>))}</TableBody>
+        </Table>
       )}
       <p className="hint" style={{ marginTop: 8 }}>Credits for missed photo days reduce the fee. Platform commission is <span className="mono">10%</span> of the net fee.</p>
     </>

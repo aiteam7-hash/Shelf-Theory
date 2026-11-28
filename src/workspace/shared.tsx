@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
-import { Camera, ChevronRight, Menu, X, type LucideIcon } from 'lucide-react'
+import { Camera, ChevronRight, Menu, MoreHorizontal, Search, X, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '../components/AccountMenu'
 import { TrialCycle } from '../components/TrialCycle'
 import { Planogram } from '../components/Planogram'
@@ -30,6 +30,11 @@ import { cn } from '../lib/utils'
 import { Badge, Modal, Stepper, bookingLabel, bookingTone, dayTone, downscale, originLabel, outcomeLabel, outcomeTone } from '../components/ui'
 import { PhotoView, ProductPack } from '../art/art'
 import { Onboarding } from '../onboard/Onboarding'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { CommandPalette } from './CommandPalette'
+import { Count } from './Figure'
 import './workspace.css'
 
 export interface NavItem {
@@ -46,6 +51,20 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
   const biz = user?.role === 'supplier' ? user.supplierId : user?.role === 'retailer' ? user.storeId : undefined
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
+  const [cmd, setCmd] = useState(false)
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const role = (loc.pathname.split('/')[2] ?? 'supplier') as Role
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCmd((o) => !o)
+      }
+    }
+    document.addEventListener('keydown', k)
+    return () => document.removeEventListener('keydown', k)
+  }, [])
   const closeBtn = useRef<HTMLButtonElement>(null)
   const menuBtn = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
@@ -76,6 +95,8 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
     </NavLink>
   )
   return (
+    <TooltipProvider delayDuration={300}>
+    <PortalHost.Provider value={host}>
     <div className="ws">
       <aside className={cn('ws-side', open && 'is-open')} id="ws-nav" aria-label="Workspace">
         <div className="ws-brand">
@@ -106,6 +127,16 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
               {deep && <li><ChevronRight size={14} aria-hidden /><span aria-current="page">{loc.pathname.includes('/bookings/') ? 'Booking' : 'Trial'}</span></li>}
             </ol>
           </nav>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" className="ws-search" onClick={() => setCmd(true)} aria-label="Search the workspace" aria-haspopup="dialog" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
+                <Search size={16} aria-hidden />
+                <span className="ws-search-text">Search</span>
+                <kbd aria-hidden>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent sideOffset={6}>Pages, trials, stores, shelves and products</TooltipContent>
+          </Tooltip>
           <AccountMenu showName />
         </header>
         <main className="ws-main" id="main">
@@ -113,9 +144,32 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
             <Outlet />
           </motion.div>
         </main>
+        <div ref={setHost} className="ws-portal" />
       </div>
+      <CommandPalette open={cmd} onOpenChange={setCmd} role={role} nav={items} />
       {user && biz && (user.role === 'supplier' || user.role === 'retailer') && <Onboarding accountId={user.id} role={user.role} name={user.name} businessId={biz} business={who} needsSetup={user.role === 'supplier' ? !db.products.some((p) => p.supplierId === biz) : !db.shelves.some((x) => x.storeId === biz)} />}
     </div>
+    </PortalHost.Provider>
+    </TooltipProvider>
+  )
+}
+
+/** Sheets portal inside the workspace (not body) so the workspace's scoped styles reach their content. */
+const PortalHost = createContext<HTMLElement | null>(null)
+
+/** A side panel for details (a query, a dispute). Focus trap, Esc and focus return come from Radix. */
+export function WsSheet({ title, sub, onClose, children }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const host = useContext(PortalHost)
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent container={host} className="ws-sheet w-full gap-0 overflow-y-auto bg-paper p-0 sm:max-w-[560px]">
+        <SheetHeader className="sticky top-0 z-10 border-b border-[var(--rule-s)] bg-paper px-6 py-4 pr-16">
+          <SheetTitle className="font-serif text-lg font-medium tracking-[-0.01em]">{title}</SheetTitle>
+          <SheetDescription className={sub ? 'text-[13px]' : 'sr-only'}>{sub ?? title}</SheetDescription>
+        </SheetHeader>
+        <div className="px-6 pt-5 pb-8">{children}</div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -131,15 +185,35 @@ export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: Reac
   )
 }
 
-export function Kpi({ label, value, note, to }: { label: string; value: ReactNode; note?: ReactNode; to?: string }) {
+export function Kpi({ label, value, note, to, spark }: { label: string; value: ReactNode; note?: ReactNode; to?: string; spark?: ReactNode }) {
   const inner = (
     <>
       <small>{label}</small>
       <strong className="num">{value}</strong>
       {note && <em>{note}</em>}
+      {spark && <div className="kpi-spark">{spark}</div>}
     </>
   )
   return to ? <Link to={to} className="kpi">{inner}</Link> : <div className="kpi">{inner}</div>
+}
+
+/** The "more" menu at the end of a table row. Falsy items are skipped so callers can list them conditionally. */
+export function RowMenu({ label, items }: { label: string; items: (false | { label: string; to: string })[] }) {
+  const nav = useNavigate()
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger className="row-menu" aria-label={label}>
+        <MoreHorizontal size={18} aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        {items.map((i) => i && (
+          <DropdownMenuItem key={i.label} className="min-h-10 cursor-pointer px-3 text-sm" onSelect={() => nav(i.to)}>
+            {i.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 /** A small square photograph for table rows and lists. Decorative: the name beside it says what it is. */
@@ -429,7 +503,7 @@ export function StockBar({ bookingId }: { bookingId: string }) {
       {items.map(([l, v]) => (
         <div className="kpi" key={l}>
           <small>{l}</small>
-          <strong className="num">{v}</strong>
+          <strong className="num"><Count n={v} /></strong>
           {l === 'Remaining' && s.held > 0 && <em>{s.held} held for return</em>}
         </div>
       ))}

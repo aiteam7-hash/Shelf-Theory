@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { useStore } from '../lib/store'
@@ -10,7 +10,24 @@ import { Planogram } from '../components/Planogram'
 import { Photo } from '../components/ShelfCard'
 import { Badge, Empty } from '../components/ui'
 import { shelfPhoto } from '../lib/photos'
+import { HoloCard } from '../fx/HoloCard'
 import './market.css'
+import './checkout.css'
+
+// only the receipt that has just been paid rolls its total, so the digits load with the payment, not the page
+const loadFlow = () => import('@number-flow/react')
+const NumberFlow = lazy(loadFlow)
+
+function RollIn({ paise }: { paise: number }) {
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    // two frames: the 0 has to be on screen before the figure can roll from it
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setV(paise))))
+    return () => cancelAnimationFrame(id)
+  }, [paise])
+  const cents = paise % 100 !== 0 ? 2 : 0
+  return <NumberFlow value={v / 100} locales="en-IN" format={{ style: 'currency', currency: 'INR', minimumFractionDigits: cents, maximumFractionDigits: cents }} />
+}
 
 export default function Checkout() {
   const { id } = useParams()
@@ -18,6 +35,7 @@ export default function Checkout() {
   const reduce = useReducedMotion()
   const b = byId(db.bookings, id)
   const [busy, setBusy] = useState(false)
+  const [justPaid, setJustPaid] = useState(false)
   const lock = useRef(false)
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -40,8 +58,10 @@ export default function Checkout() {
     if (lock.current || paid) return
     lock.current = true
     setBusy(true)
+    void loadFlow().catch(() => {})
     setTimeout(() => {
       run((d) => payBooking(d, b.id), 'Simulated payment recorded. Booking confirmed.')
+      setJustPaid(true)
       setBusy(false)
       lock.current = false
     }, 700)
@@ -79,7 +99,15 @@ export default function Checkout() {
       </div>
       <div className="mk-total">
         <dt>{paid ? 'Paid' : 'Due today'}</dt>
-        <dd>{rupees(paid ? pay!.amountPaise : t.due)}</dd>
+        <dd>
+          {paid && justPaid ? (
+            <Suspense fallback={rupees(pay!.amountPaise)}>
+              <RollIn paise={pay!.amountPaise} />
+            </Suspense>
+          ) : (
+            rupees(paid ? pay!.amountPaise : t.due)
+          )}
+        </dd>
       </div>
     </dl>
   )
@@ -112,17 +140,35 @@ export default function Checkout() {
           </span>
         </Link>
 
-        <aside className="mk-book mk-a-book" aria-label={paid ? 'Receipt' : 'Payment'}>
-          <div className="mk-book-h">
-            <h2>{paid ? 'Receipt' : 'Payment'}</h2>
-            <Badge tone="info">Simulated</Badge>
-          </div>
-          {paid ? (
-            <>
-              <dl className="mk-facts mk-facts-1 mk-tight">
-                <div>
+        {paid ? (
+          <aside className="mk-a-book co-ticket" aria-label="Receipt">
+            <HoloCard className="co-face">
+              <div className="mk-book-h">
+                <h2>Receipt</h2>
+                <Badge tone="info">Simulated</Badge>
+              </div>
+              <dl className="co-facts">
+                <div className="co-no">
                   <dt>Receipt number</dt>
                   <dd className="mk-mono">{pay!.receiptNo}</dd>
+                </div>
+                <div>
+                  <dt>Store</dt>
+                  <dd>
+                    {store.name}, {store.neighbourhood}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Shelf</dt>
+                  <dd>
+                    {shelf.title}, {shelf.widthCm}&nbsp;cm
+                  </dd>
+                </div>
+                <div>
+                  <dt>Dates</dt>
+                  <dd>
+                    {fmtDay(b.startDate)} to {fmtDay(b.endDate)} · {b.durationDays} days
+                  </dd>
                 </div>
                 <div>
                   <dt>Paid by</dt>
@@ -131,6 +177,16 @@ export default function Checkout() {
                   </dd>
                 </div>
               </dl>
+              <motion.span
+                className="co-stamp"
+                initial={justPaid && !reduce ? { opacity: 0, scale: 1.25, rotate: -14 } : false}
+                animate={{ opacity: 1, scale: 1, rotate: -8 }}
+                transition={{ duration: 0.3, ease: [0.2, 0.9, 0.3, 1], delay: 0.15 }}
+              >
+                Booked
+              </motion.span>
+            </HoloCard>
+            <div className="co-stub">
               {lines}
               <p className="mk-fine">Simulated payment: no card was charged and no money moved.</p>
               <Link className="btn accent lg wide" to={`/app/supplier/trials/${b.id}`}>
@@ -139,18 +195,22 @@ export default function Checkout() {
               <Link className="btn quiet wide" to="/app/supplier/overview">
                 Back to overview
               </Link>
-            </>
-          ) : (
-            <>
-              {lines}
-              <button className="btn accent lg wide" disabled={busy || session.role !== 'supplier'} onClick={submit}>
-                {busy ? 'Recording payment…' : `Pay ${rupees(t.due)} (simulated)`}
-              </button>
-              {session.role !== 'supplier' && <p className="mk-fine">Log in as the brand to pay.</p>}
-              <p className="mk-fine">This is a simulated checkout. No card is charged; it records the same booking, payment and receipt a payment gateway would.</p>
-            </>
-          )}
-        </aside>
+            </div>
+          </aside>
+        ) : (
+          <aside className="mk-book mk-a-book" aria-label="Payment">
+            <div className="mk-book-h">
+              <h2>Payment</h2>
+              <Badge tone="info">Simulated</Badge>
+            </div>
+            {lines}
+            <button className="btn accent lg wide" disabled={busy || session.role !== 'supplier'} onClick={submit}>
+              {busy ? 'Recording payment…' : `Pay ${rupees(t.due)} (simulated)`}
+            </button>
+            {session.role !== 'supplier' && <p className="mk-fine">Log in as the brand to pay.</p>}
+            <p className="mk-fine">This is a simulated checkout. No card is charged; it records the same booking, payment and receipt a payment gateway would.</p>
+          </aside>
+        )}
 
         <div className="mk-a-info">
           <section className="mk-sec" aria-labelledby="place-h">

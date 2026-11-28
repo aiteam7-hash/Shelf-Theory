@@ -2,22 +2,37 @@
   The public landing page (route /). Photo-led, every figure from useStore().db.
   kind software (a marketplace web app) · hero: product (head row, then the shelf photograph edge to edge)
   effect: the hero photograph develops through a vgpu shader in step with the words (src/fx), still without WebGPU
-  moment: #fit, the planogram fills pack by pack as the section scrolls in (data-scroll-moment)
-  sections: hero · #shelves · #fit · #trial · #stores · #pricing · footer.closing (App.tsx)
+  moments: #fit, the planogram fills pack by pack as the section scrolls in (usePlaced);
+           #trial, a pinned, scrubbed GSAP story of one running booking (stacked on phones and under reduced motion)
+  sections: hero · #shelves · #fit · #trial · #map · #stores · #pricing · footer.closing (App.tsx)
+  Anchor links (/#trial) are scrolled by PublicLayout in App.tsx, through Lenis when it runs.
 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { useStore } from '../lib/store'
 import { HOME } from '../lib/auth'
-import { MAX_VISIBLE, bookingMoney, bookingPhase, byId, dayInfos, evidenceLabel, maxFronts, perDayCredit, stockSummary } from '../lib/logic'
+import { MAX_VISIBLE, bookingMoney, bookingPhase, byId, evidenceLabel, maxFronts, perDayCredit, stockSummary } from '../lib/logic'
 import { dateRange, fmtDate, fmtDay, rupees, today } from '../lib/format'
 import { PHOTOS, photoSet, photoSrc, shelfPhoto, type PhotoKey } from '../lib/photos'
 import type { Booking, DB, Product, Shelf } from '../lib/types'
 import { Planogram } from '../components/Planogram'
-import { ProductPack } from '../art/art'
+import { PhotoView, ProductPack } from '../art/art'
 import { HeroPhoto } from '../fx/HeroPhoto'
+import { StoreMap } from '../components/StoreMap'
+import { BEATS, frameAt, lastFrame, sameFrame, soldThrough, trialStory, type Frame, type TrialStory } from './trialStory'
 import './landing.css'
+
+// figures that change as a visitor picks a pack (or scrolls the trial) roll through NumberFlow, loaded when first shown
+const NumberFlow = lazy(() => import('@number-flow/react'))
+function Flow({ value, paise = false }: { value: number; paise?: boolean }) {
+  const cents = paise && value % 100 !== 0 ? 2 : 0
+  return (
+    <Suspense fallback={paise ? rupees(value) : String(value)}>
+      <NumberFlow value={paise ? value / 100 : value} locales="en-IN" format={paise ? { style: 'currency', currency: 'INR', minimumFractionDigits: cents, maximumFractionDigits: cents } : undefined} />
+    </Suspense>
+  )
+}
 
 const HERO_PHOTO: PhotoKey = 'biscuit-aisle'
 const STORES_PHOTO: PhotoKey = 'sweet-shop'
@@ -27,13 +42,6 @@ const EASE = [0.22, 1, 0.36, 1] as const
 
 export default function Landing() {
   const { db } = useStore()
-  const loc = useLocation()
-
-  // header links to /#id arrive through the router, which does not scroll
-  useEffect(() => {
-    if (!loc.hash) return
-    document.getElementById(decodeURIComponent(loc.hash.slice(1)))?.scrollIntoView()
-  }, [loc.hash, loc.key])
 
   const open = useMemo(() => db.shelves.filter((s) => s.status === 'open'), [db])
   const fitShelf = open.find((s) => s.widthCm === 60 && /cookie|biscuit/i.test(s.category)) ?? [...open].sort((a, b) => b.widthCm - a.widthCm)[0]
@@ -46,6 +54,7 @@ export default function Landing() {
       <Shelves db={db} shelves={cards} total={open.length} />
       {fitShelf && <Fit db={db} shelf={fitShelf} />}
       <Trial db={db} />
+      <MapSection db={db} open={open} />
       <Stores />
       <Pricing db={db} />
     </>
@@ -194,10 +203,19 @@ function Fit({ db, shelf }: { db: DB; shelf: Shelf }) {
             <p>
               <b>{store?.name}</b>
               <span>{store?.neighbourhood} · {shelf.location} · <span className="lp-num">{rupees(shelf.feePaise)}</span> for {shelf.durationDays} days</span>
+              {product && (
+                <span className="lp-fit__per">
+                  <span className="lp-num"><Flow value={product.proceedsPaise} paise /></span> to you for each pack of {product.name} sold
+                </span>
+              )}
             </p>
             <Link className="lp-btn lp-btn--quiet lp-btn--sm" to={`/shelves/${shelf.id}`}>Book this shelf</Link>
           </div>
-          {product && <Planogram widthCm={shelf.widthCm} product={product} facings={shown} clearanceCm={22} />}
+          {product && (
+            <div className="lp-fit__plan" style={{ '--ar': shelf.widthCm / 22 } as React.CSSProperties}>
+              <Planogram widthCm={shelf.widthCm} product={product} facings={shown} clearanceCm={22} />
+            </div>
+          )}
           <fieldset className="lp-picker">
             <legend>Your pack</legend>
             {picks.map((p) => (
@@ -246,71 +264,287 @@ function usePlaced(ref: React.RefObject<HTMLElement | null>, fit: number) {
   return n
 }
 
-/* ---------- the brand's trial page: a real booking, day by day ---------- */
+/* ---------- how a shelf trial works: one running booking, told in five beats ---------- */
+// pinned and scrubbed only where the text and the trial page sit side by side on one screen
+const PIN = '(min-width: 1024px) and (min-height: 760px) and (prefers-reduced-motion: no-preference)'
+
+function useMedia(q: string) {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(q)
+      m.addEventListener('change', cb)
+      return () => m.removeEventListener('change', cb)
+    },
+    () => matchMedia(q).matches,
+    () => false,
+  )
+}
+
 function Trial({ db }: { db: DB }) {
   const b = [...db.bookings].filter((x) => x.status === 'active').sort((x, y) => y.startDate.localeCompare(x.startDate))[0]
+  const pinned = useMedia(PIN) && !!b
   return (
-    <section className="lp-s" id="trial" aria-labelledby="trial-h">
-      <div className="wrap">
-        <div className="lp-head">
-          <h2 id="trial-h" className="lp-h2">A shelf photo for every day of the trial</h2>
-          <p className="lp-intro">The store uploads one photo each evening and records sales as they happen. A day without a photo is credited at the daily rate.</p>
+    <section className={pinned ? 'lp-s lp-story is-pinned' : 'lp-s lp-story'} id="trial" aria-labelledby="trial-h" style={{ '--beats': BEATS } as React.CSSProperties}>
+      {b ? (
+        <Story key={pinned ? 'pin' : 'stack'} db={db} b={b} pinned={pinned} />
+      ) : (
+        <div className="wrap">
+          <h2 id="trial-h" className="lp-h2">How a shelf trial works</h2>
         </div>
-        {b && <TrialFrame db={db} b={b} />}
-      </div>
+      )}
     </section>
   )
 }
 
-function TrialFrame({ db, b }: { db: DB; b: Booking }) {
+function Story({ db, b, pinned }: { db: DB; b: Booking; pinned: boolean }) {
+  const s = useMemo(() => trialStory(db, b), [db, b])
   const store = byId(db.stores, b.storeId)
   const shelf = byId(db.shelves, b.shelfId)
   const product = byId(db.products, b.productId)
   const supplier = byId(db.suppliers, b.supplierId)
-  const stock = stockSummary(db, b.id)
-  const days = dayInfos(db, b)
-  const past = days.filter((d) => d.date <= today())
-  const checked = past.filter((d) => d.state === 'verified').length
-  const sold = new Map<string, number>()
-  for (const s of db.stock) if (s.bookingId === b.id && s.kind === 'sold') sold.set(s.date, (sold.get(s.date) ?? 0) + s.qty)
-  const cutoff = store?.terms.split('.')[0]
+  const root = useRef<HTMLDivElement>(null)
+  const [frame, setFrame] = useState(() => lastFrame(s.past))
 
-  return (
-    <div className="lp-app" data-ui>
-      <div className="lp-app__bar">
-        <span className="lp-app__crumb">
-          {supplier?.name} <i>/</i> Trials <i>/</i> <b>{store?.name}</b>
-        </span>
-        <span className="lp-chip" data-tone="info">{bookingPhase(db, b)}</span>
-      </div>
-      <div className="lp-app__head">
-        {product && <ProductPack product={product} className="lp-app__pack" />}
-        <div className="lp-app__what">
-          <b>{product?.name}, {product?.packSize}</b>
-          <span>{store?.name}, {store?.neighbourhood} · {shelf?.location}</span>
+  useEffect(() => {
+    const el = root.current
+    // phones and short screens render the steps as they are: no scroll reveals (DESIGN.md)
+    if (!pinned || !el || !shelf || !product || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let off = false
+    let ctx: { revert: () => void } | undefined
+    Promise.all([import('gsap'), import('gsap/ScrollTrigger')])
+      .then(([{ gsap }, { ScrollTrigger }]) => {
+        if (off) return
+        gsap.registerPlugin(ScrollTrigger)
+        ctx = gsap.context(() => {
+          const src = el.querySelector<HTMLElement>('.lp-story__packsrc')!
+          const row = () => el.querySelector<HTMLElement>('.pg-row')!
+          // where the head's pack lands: the first slot on the shelf, at the pack's true width
+          const land = () => {
+            const a = src.getBoundingClientRect()
+            const r = row().getBoundingClientRect()
+            const scale = (r.width * product.packWidthCm) / shelf.widthCm / a.width
+            return { x: r.left - a.left, y: r.bottom - a.top - a.height * scale, scale }
+          }
+          const tl = gsap.timeline({
+            defaults: { ease: 'none' },
+            scrollTrigger: {
+              // the section's top meets the screen's top exactly when the trial screen starts to stick
+              trigger: el.closest('section') ?? el,
+              start: 'top top',
+              end: 'bottom bottom',
+              scrub: true,
+              invalidateOnRefresh: true,
+              onUpdate: (st) =>
+                setFrame((f) => {
+                  const n = frameAt(st.progress, s.past)
+                  return sameFrame(f, n) ? f : n
+                }),
+            },
+          })
+          tl.fromTo('.lp-story__rule > i', { scaleX: 0 }, { scaleX: 1, duration: BEATS }, 0)
+            .to('.lp-story__travel', { x: () => land().x, y: () => land().y, scale: () => land().scale, ease: 'power2.inOut', duration: 0.55 }, 0.35)
+            .set('.lp-story__travel', { autoAlpha: 0 }, 0.98)
+          setFrame(frameAt(tl.scrollTrigger?.progress ?? 1, s.past))
+        }, el)
+      })
+      .catch(() => {}) // the story stays on its last frame, everything shown
+    return () => {
+      off = true
+      ctx?.revert()
+    }
+  }, [pinned, s.past, shelf, product])
+
+  if (!store || !shelf || !product) return null
+  const cutoff = store.terms.split('.')[0]
+  const m = s.money
+  const brand = supplier?.name ?? 'The brand'
+  const steps = [
+    {
+      h: 'Book a measured shelf',
+      p: `${shelf.title}, ${shelf.widthCm} cm, at ${store.name} in ${store.neighbourhood}: ${rupees(b.feePaise)} for ${b.durationDays} days, paid once when the store accepts.`,
+    },
+    {
+      h: 'Your packs go on the shelf',
+      p: `${brand} delivers ${s.stock.delivered} packs of ${product.name}. ${Math.min(b.facings, MAX_VISIBLE, maxFronts(shelf.widthCm, product.packWidthCm))} stand facing out at true width, and the shelf plan shows the space left.`,
+    },
+    {
+      h: 'A shelf photo every evening',
+      p: `${cutoff}. ${s.checked} of ${s.past} photos checked so far${s.missed ? `, and ${s.missed} ${s.missed === 1 ? 'day' : 'days'} without one` : ''}.`,
+    },
+    {
+      h: 'Every sale is recorded',
+      p: `The store enters each sale the day it happens: ${s.stock.sold} of ${s.stock.delivered} packs sold so far.`,
+    },
+    {
+      h: 'Both sides are paid',
+      p: `As of today, ${rupees(m.retailerEarnings)} to the store, its share of the fee plus margin on each pack sold, and ${rupees(m.proceedsOwed)} to ${brand} for ${m.sold} packs. Unsold packs go back; a day without a photo is credited at ${rupees(s.credit)}.`,
+    },
+  ]
+  const head = (
+    <div className="lp-head lp-story__head">
+      <h2 id="trial-h" className="lp-h2">How a shelf trial works</h2>
+      <p className="lp-intro">
+        One trial running now: {product.name} at {store.name}, {store.neighbourhood}.
+      </p>
+    </div>
+  )
+
+  if (pinned)
+    return (
+      <div className="lp-story__track" ref={root}>
+        <div className="lp-story__pin">
+          <div className="wrap lp-story__grid">
+            <div className="lp-story__text">
+              {head}
+              <ol className="lp-story__steps">
+                {steps.map((t, i) => (
+                  <li key={t.h} className="lp-story__step" data-on={i === frame.beat || undefined} aria-current={i === frame.beat ? 'step' : undefined}>
+                    <h3>{t.h}</h3>
+                    <p>{t.p}</p>
+                  </li>
+                ))}
+              </ol>
+              <span className="lp-story__rule" aria-hidden="true">
+                <i />
+              </span>
+            </div>
+            <div className="lp-app lp-story__app" data-ui data-beat={frame.beat}>
+              <div className="lp-app__bar">
+                <span className="lp-app__crumb">
+                  {supplier?.name} <i>/</i> Trials <i>/</i> <b>{store.name}</b>
+                </span>
+                <span className="lp-chip" data-tone="info">{bookingPhase(db, b)}</span>
+              </div>
+              <div className="lp-story__what">
+                <span className="lp-story__packslot">
+                  <ProductPack product={product} className="lp-story__packsrc" />
+                  <span className="lp-story__travel" aria-hidden="true">
+                    <ProductPack product={product} />
+                  </span>
+                </span>
+                <span>
+                  <b>
+                    {product.name}, {product.packSize}
+                  </b>
+                  <span>
+                    {shelf.title}, {shelf.widthCm} cm · {rupees(b.feePaise)} for {b.durationDays} days
+                  </span>
+                </span>
+              </div>
+              <div className="lp-story__shelf" style={{ '--ar': shelf.widthCm / 22 } as React.CSSProperties}>
+                <Planogram widthCm={shelf.widthCm} product={product} facings={frame.beat >= 1 ? b.facings : 0} clearanceCm={22} />
+              </div>
+              <Days s={s} b={b} frame={frame} />
+              <Figures s={s} frame={frame} rows={['stock', 'money']} />
+            </div>
+          </div>
         </div>
-        <dl className="lp-app__stats">
-          <div><dt>Delivered</dt><dd>{stock.delivered}</dd></div>
-          <div><dt>Sold</dt><dd>{stock.sold}</dd></div>
-          <div><dt>On the shelf</dt><dd>{stock.remaining}</dd></div>
-          <div><dt>Photos checked</dt><dd>{checked} of {past.length}</dd></div>
-          <div><dt>Shelf fee</dt><dd>{rupees(b.feePaise)}</dd></div>
-        </dl>
       </div>
-      <ol className="lp-days">
-        {days.map((d) => (
-          <li key={d.date} className="lp-day" data-state={d.state}>
-            <span className="lp-day__date">{fmtDay(d.date)}</span>
-            <span className="lp-day__state">{evidenceLabel[d.state]}</span>
-            <span className="lp-day__sold">{sold.get(d.date) ? `${sold.get(d.date)} sold` : ''}</span>
+    )
+
+  // phones, short screens and reduced motion: the same five beats stacked, each with its finished picture
+  const end = lastFrame(s.past)
+  const pictures = [
+    <div className="lp-panel">
+      <Planogram widthCm={shelf.widthCm} product={product} facings={0} clearanceCm={22} />
+    </div>,
+    <div className="lp-panel">
+      <Planogram widthCm={shelf.widthCm} product={product} facings={b.facings} clearanceCm={22} />
+    </div>,
+    <Days s={s} b={b} frame={end} />,
+    <Figures s={s} frame={end} rows={['stock']} />,
+    <Figures s={s} frame={end} rows={['money']} />,
+  ]
+  return (
+    <div className="wrap" ref={root}>
+      {head}
+      <ol className="lp-story__list">
+        {steps.map((t, i) => (
+          <li key={t.h} className="lp-step">
+            <div className="lp-step__text">
+              <h3>{t.h}</h3>
+              <p>{t.p}</p>
+            </div>
+            <div className="lp-step__pic">{pictures[i]}</div>
           </li>
         ))}
       </ol>
-      <div className="lp-app__foot">
-        <span>{cutoff}</span>
-        <span>Credit for a missed day: {rupees(perDayCredit(b.feePaise, b.durationDays))}</span>
-      </div>
     </div>
+  )
+}
+
+/** The trial's days: the shelf photo stamps in on each day it was taken, with that day's sales once they are counted. */
+function Days({ s, b, frame }: { s: TrialStory; b: Booking; frame: Frame }) {
+  return (
+    <div className="lp-story__days">
+      <ol aria-label={`Days of the trial, ${fmtDate(b.startDate)} to ${fmtDate(b.endDate)}`}>
+        {s.days.map((d, i) => {
+          const past = i < s.past
+          const shown = past && i < frame.photos
+          const sold = i < frame.sales ? s.soldOn[i] : 0
+          return (
+            <li key={d.date} className="lp-tile" data-state={d.state} data-on={shown || undefined} aria-label={`${fmtDay(d.date)}: ${evidenceLabel[d.state]}${sold ? `, ${sold} sold` : ''}`}>
+              <span className="lp-tile__pic" aria-hidden="true">
+                {d.photo && shown ? <PhotoView photo={d.photo} className="lp-tile__photo" /> : <span className="lp-tile__none">{shown ? evidenceLabel[d.state] : ''}</span>}
+              </span>
+              <span className="lp-tile__line" aria-hidden="true">
+                <span>{fmtDate(d.date)}</span>
+                {sold > 0 && <b>{sold} sold</b>}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+/** Stock and money for the frame: sales add up day by day; the payout appears on the last beat. */
+function Figures({ s, frame, rows }: { s: TrialStory; frame: Frame; rows: ('stock' | 'money')[] }) {
+  const { sold, onShelf } = soldThrough(s, frame.sales)
+  const m = s.money
+  return (
+    <dl className="lp-story__figs">
+      {rows.includes('stock') && (
+        <>
+          <div data-on={frame.beat >= 1 || undefined}><dt>Delivered</dt><dd>{s.stock.delivered}</dd></div>
+          <div data-on={frame.beat >= 3 || undefined}><dt>Sold</dt><dd><Flow value={sold} /></dd></div>
+          <div data-on={frame.beat >= 1 || undefined}><dt>On the shelf</dt><dd><Flow value={onShelf} /></dd></div>
+        </>
+      )}
+      {rows.includes('money') && (
+        <>
+          <div data-on={frame.beat >= 4 || undefined}><dt>Paid to the store</dt><dd>{rupees(m.retailerEarnings)}</dd></div>
+          <div data-on={frame.beat >= 4 || undefined}><dt>Paid to the brand</dt><dd>{rupees(m.proceedsOwed)}</dd></div>
+          <div data-on={frame.beat >= 4 || undefined}><dt>Credit for a missed day</dt><dd>{rupees(s.credit)}</dd></div>
+        </>
+      )}
+    </dl>
+  )
+}
+
+/* ---------- open shelves on the map ---------- */
+function MapSection({ db, open }: { db: DB; open: Shelf[] }) {
+  // memoized: a new array would rebuild every pin and re-fit the map, undoing the visitor's pan
+  const stores = useMemo(() => db.stores.filter((st) => open.some((s) => s.storeId === st.id)), [db.stores, open])
+  const areas = new Set(stores.map((st) => st.neighbourhood)).size
+  return (
+    <section className="lp-s" id="map" aria-labelledby="map-h">
+      <div className="wrap">
+        <div className="lp-head">
+          <h2 id="map-h" className="lp-h2">Open shelves on the map</h2>
+          <p className="lp-intro">
+            {stores.length} {stores.length === 1 ? 'store' : 'stores'} in {areas} Bengaluru {areas === 1 ? 'neighbourhood' : 'neighbourhoods'} with a shelf open now. Pins mark the neighbourhood, not the street.
+          </p>
+        </div>
+        <div className="lp-map">
+          <StoreMap stores={stores} shelves={open} height="100%" />
+        </div>
+        <p className="lp-more">
+          <Link className="lp-btn lp-btn--quiet" to="/shelves">See open shelves</Link>
+        </p>
+      </div>
+    </section>
   )
 }
 

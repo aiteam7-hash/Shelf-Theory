@@ -48,9 +48,9 @@ export const voiceName = async () => (await voice())?.name ?? null
 
 /**
  * Speaks and resolves when done: true if it was heard, false if the browser blocked it (no click on the page yet)
- * or has no voice. `onWord` gets the character index as each word starts, for live captions.
+ * or has no voice. `onWord` gets the character index and the word as each word starts, for live captions and lip-sync.
  */
-export async function speak(text: string, onWord?: (i: number) => void): Promise<boolean> {
+export async function speak(text: string, onWord?: (i: number, word: string) => void): Promise<boolean> {
   const s = synth()
   if (!s) return false
   const v = await voice()
@@ -82,7 +82,7 @@ export async function speak(text: string, onWord?: (i: number) => void): Promise
     u.onstart = () => (started = true)
     u.onboundary = (e) => {
       started = true
-      if (e.name === 'word') onWord?.(e.charIndex)
+      if (e.name === 'word') onWord?.(e.charIndex, wordAt(text, e.charIndex))
     }
     u.onend = () => done(true)
     // 'not-allowed': Chrome and Edge refuse speech until the visitor has clicked or tapped the page
@@ -104,6 +104,31 @@ export async function speak(text: string, onWord?: (i: number) => void): Promise
     }, 2500)
     s.speak(u)
   })
+}
+
+/** The word that starts at (or just after) a boundary's character index. */
+export const wordAt = (text: string, i: number) => text.slice(i).match(/[\p{L}\p{N}'’]+(?:[.,]\p{N}+)*/u)?.[0] ?? ''
+
+/** True while the engine is actually making sound (false when the browser blocked it). */
+export const speakingNow = () => !!synth()?.speaking
+
+export type Viseme = 'closed' | 'small' | 'open' | 'wide' | 'round'
+
+/** Mouth shapes for a word, from its letters: lips together on m/b/p, open on a, wide on e/i/y, round on o/u/w. */
+export function visemes(word: string): Viseme[] {
+  const out: Viseme[] = []
+  const push = (v: Viseme) => out[out.length - 1] !== v && out.push(v)
+  for (const ch of word.toLowerCase()) {
+    if (/[mbp]/.test(ch)) push('closed')
+    else if (ch === 'a') push('open')
+    else if (/[eiy]/.test(ch)) push('wide')
+    else if (/[ouw]/.test(ch)) push('round')
+    else if (/[a-z]/.test(ch)) push('small')
+  }
+  if (out.length) return out
+  // digits and symbols are read out as whole words ("6,500"): a syllable per digit, up to four
+  const digits = Math.min(4, word.replace(/\D/g, '').length || 1)
+  return Array.from({ length: digits * 2 }, (_, i): Viseme => (i % 2 ? 'small' : 'open'))
 }
 
 export const stopSpeaking = () => {

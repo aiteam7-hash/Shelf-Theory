@@ -286,3 +286,106 @@
     .lp-hero .lp-hero__stage { margin-top: 0; }
   }
 }
+
+/* ================= how a shelf trial works (#trial): stacked by default, pinned where it fits one screen ================= */
+@layer legacy {
+  main > .lp-s.lp-story { height: auto; }
+  main > .lp-s.lp-story > .wrap { height: auto; display: block; }
+  .lp-story h3 { font: 500 22px/1.25 var(--display); letter-spacing: -0.01em; margin: 0 0 8px; }
+  .lp-story h3 + p { margin: 0; font-size: 16px; line-height: 26px; color: #463F39; max-width: 46ch; }
+
+  /* stacked: phones, tablets, short screens and reduced motion; every beat and its picture visible */
+  .lp-story__list { list-style: none; margin: 48px 0 0; padding: 0; display: grid; gap: 56px; }
+  .lp-step { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: center; }
+  .lp-step__text { grid-column: 1 / span 5; }
+  .lp-step__pic { grid-column: 7 / -1; min-width: 0; }
+  .lp-step__pic > :is(.lp-story__days, .lp-story__figs) { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); }
+
+  /* pinned: the section is the scroll track, the screen inside it sticks while the beats play */
+  /* the section keeps its top padding (it clears the fixed header, and anchor links count on it); the screen sticks below it */
+  main > .lp-s.lp-story.is-pinned { padding: var(--padt) 0 0; height: calc(var(--beats) * 70vh + 100vh); height: calc(var(--beats) * 70svh + 100svh); }
+  .lp-story__track { height: 100%; }
+  .lp-story__pin { position: sticky; top: var(--padt); height: calc(100vh - var(--padt)); height: calc(100svh - var(--padt)); box-sizing: border-box; padding: 0 0 var(--padb); }
+  .lp-story__pin > .wrap { height: 100%; }
+  .lp-story__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); }
+  .lp-story__text { grid-column: 1 / span 5; display: flex; flex-direction: column; min-height: 0; }
+  .lp-story__text > .lp-story__head { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  .lp-story__text > .lp-story__head > :is(.lp-h2, .lp-intro) { grid-column: 1; padding-top: 0; }
+  /* every beat's title stays listed; the playing beat's words open under it */
+  .lp-story__steps { list-style: none; margin: auto 0 0; padding: 0; display: grid; }
+  .lp-story__step { display: grid; grid-template-rows: auto 0fr; padding: 14px 0; border-top: 1px solid var(--rule); transition: grid-template-rows 300ms ease-out; }
+  .lp-story__step h3 { margin: 0; color: var(--muted); transition: color 300ms ease-out; }
+  .lp-story__step > p { min-height: 0; overflow: hidden; opacity: 0; transition: opacity 300ms ease-out; }
+  .lp-story__step[data-on] { grid-template-rows: auto 1fr; }
+  .lp-story__step[data-on] h3 { color: var(--ink); }
+  .lp-story__step[data-on] > p { opacity: 1; padding-top: 8px; }
+  .lp-story__rule { display: block; height: 2px; margin-top: 0; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  .lp-story__rule > i { display: block; height: 100%; background: var(--oxblood); transform-origin: 0 50%; }
+  .lp-app.lp-story__app { grid-column: 7 / -1; margin: 0; height: 100%; min-height: 0; }
+  .lp-story__what { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--rule-s); }
+  .lp-story__what > span:last-child { display: grid; gap: 2px; min-width: 0; }
+  .lp-story__what b { font: 500 17px/1.3 var(--display); }
+  .lp-story__what span span { font-size: 13px; color: #463F39; }
+  .lp-story__packslot { position: relative; flex: none; width: 30px; }
+  .lp-story__travel { position: absolute; left: 0; top: 0; width: 100%; z-index: 3; transform-origin: 0 0; pointer-events: none; filter: drop-shadow(0 6px 6px rgba(31, 27, 24, .18)); }
+  .lp-story__travel > div { width: 100%; }
+  /* the shelf plan takes the height left over: its width follows from that height and the shelf's own ratio */
+  .lp-story__shelf { flex: 1 1 auto; min-height: 0; container-type: size; display: grid; place-items: center; padding: 10px 20px; }
+  .lp-story__shelf .planogram { width: min(100cqw, (100cqh - 76px) * var(--ar)); }
+
+  /* the days of the trial */
+  .lp-story__days { padding: 12px 20px; border-top: 1px solid var(--rule-s); }
+  .lp-story__days ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .lp-tile { display: grid; gap: 4px; min-width: 0; }
+  .lp-tile__pic { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 4px; background: var(--ivory); border: 1px dashed var(--rule); box-sizing: border-box; }
+  .lp-tile__pic::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+  .lp-tile__photo { width: 100%; height: 100%; }
+  .lp-tile__none { position: absolute; inset: 0; display: grid; place-items: center; padding: 4px; text-align: center; font-size: 11px; line-height: 1.2; }
+  .lp-tile[data-on] .lp-tile__pic { border: 0; animation: lp-stamp 260ms ease-out both; }
+  .lp-tile[data-on][data-state='missing'] .lp-tile__pic { background: var(--bad-bg); color: var(--bad); }
+  .lp-tile[data-on][data-state='due'] .lp-tile__pic { background: var(--paper); color: var(--oxblood); }
+  .lp-tile[data-on][data-state='due'] .lp-tile__pic::after { box-shadow: inset 0 0 0 1.5px var(--oxblood); }
+  .lp-tile[data-on][data-state='review'] .lp-tile__pic::after { box-shadow: inset 0 0 0 2px var(--warn); }
+  .lp-tile[data-on][data-state='credited'] .lp-tile__pic { background: var(--info-bg); color: var(--info); }
+  .lp-tile__line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; font: 400 11px/1.3 var(--mono); color: var(--muted); }
+  .lp-tile__line b { font-weight: 500; color: var(--ink); }
+  @keyframes lp-stamp { from { opacity: 0; transform: scale(1.12) rotate(-2deg); } to { opacity: 1; transform: none; } }
+
+  /* stock and money */
+  .lp-story__figs { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 20px; border-top: 1px solid var(--rule-s); }
+  .lp-story__figs div { display: grid; grid-template-rows: 1fr auto; gap: 2px; min-width: 0; }
+  .lp-story__figs dt { font-size: 13px; color: var(--muted); transition: opacity 300ms ease-out; }
+  .lp-story__figs dd { margin: 0; font: 400 18px/1.3 var(--mono); font-variant-numeric: tabular-nums; transition: opacity 300ms ease-out; }
+  .lp-story__figs div:not([data-on]) dt { opacity: .5; }
+  .lp-story__figs div:not([data-on]) dd { opacity: 0; }
+
+  /* ================= what fits: the payout follows the picked pack; the plan takes the height left ================= */
+  .lp-fit__top .lp-fit__per { color: var(--ink); }
+  .lp-fit__plan { flex: 1 1 auto; min-height: 120px; container-type: size; display: grid; align-items: center; }
+  .lp-fit__plan .planogram { width: min(100cqw, (100cqh - 44px) * var(--ar)); margin: 0 auto; }
+
+  /* ================= open shelves on the map ================= */
+  .lp-map { flex: 1 1 auto; min-height: 320px; margin-top: 40px; }
+
+  @media (max-width: 1023px) {
+    .lp-fit__plan { container-type: normal; min-height: 0; }
+    .lp-fit__plan .planogram { width: 100%; }
+    .lp-step { grid-template-columns: minmax(0, 1fr); row-gap: 20px; }
+    .lp-step__text, .lp-step__pic { grid-column: 1; }
+    .lp-map { flex: none; height: 480px; }
+  }
+  @media (max-width: 639px) {
+    .lp-story__list { margin-top: 32px; gap: 40px; }
+    .lp-story h3 { font-size: 20px; }
+    .lp-story__days, .lp-story__figs { padding: 12px; }
+    .lp-story__days ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .lp-tile[data-state='upcoming'] { display: none; }
+    .lp-story__figs { gap: 10px; }
+    .lp-story__figs dd { font-size: 16px; }
+    .lp-map { height: 420px; margin-top: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lp-story__figs :is(dt, dd) { transition: none; }
+    .lp-tile[data-on] .lp-tile__pic { animation: none; }
+  }
+}

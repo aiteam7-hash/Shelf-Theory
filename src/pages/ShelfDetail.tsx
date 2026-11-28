@@ -10,6 +10,7 @@ import { Planogram } from '../components/Planogram'
 import { Badge, Empty, Stepper, bookingLabel } from '../components/ui'
 import { Photo, ShelfCard, locationKind, nextFree } from '../components/ShelfCard'
 import { shelfPhoto, storePhoto, type PhotoKey } from '../lib/photos'
+import { isViewTransitioning, shelfPhotoName } from '../lib/viewTransition'
 import type { Product, Shelf, Store } from '../lib/types'
 import './market.css'
 
@@ -316,7 +317,8 @@ function ShelfPage({ id }: { id?: string }) {
         <span aria-hidden>/</span>
         <span aria-current="page">{pos}</span>
       </nav>
-      <motion.div initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
+      {/* during a shared-photo page transition the photo already carries the motion */}
+      <motion.div initial={reduce || isViewTransitioning() ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
         <h1 className="mk-title">
           {pos}, {shelf.widthCm}&nbsp;cm, {store.neighbourhood}
         </h1>
@@ -326,7 +328,14 @@ function ShelfPage({ id }: { id?: string }) {
         </p>
         <div className="mk-gallery">
           {galleryKeys(shelf).map((k, i) => (
-            <Photo key={k} k={k} eager={i === 0} sizes={i === 0 ? '(max-width: 1000px) 100vw, 760px' : '(max-width: 1000px) 50vw, 420px'} className={`mk-photo mk-g${i}`} />
+            <Photo
+              key={k}
+              k={k}
+              eager={i === 0}
+              sizes={i === 0 ? '(max-width: 1000px) 100vw, 760px' : '(max-width: 1000px) 50vw, 420px'}
+              className={`mk-photo mk-g${i}`}
+              vtName={i === 0 ? shelfPhotoName(shelf.id) : undefined}
+            />
           ))}
         </div>
       </motion.div>

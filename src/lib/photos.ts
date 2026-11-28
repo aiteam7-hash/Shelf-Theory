@@ -1,4 +1,6 @@
 // One place for every photograph on the site. shortcut: Wikimedia Commons stand-ins, replace with the stores' own photographs (same keys) when they exist.
+import { thumbHashToDataURL } from 'thumbhash'
+import { THUMBHASHES } from './thumbhashes'
 export const PHOTOS = {
   "namkeen-bowls": { alt: "Bowls of namkeen and roasted chana at a market counter", by: "Prashant Sahu", licence: "CC BY-SA 4.0", licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0", page: "https://commons.wikimedia.org/wiki/File:Indian_Snacks_(Namkeen).jpg" },
   "namkeen-scoop": { alt: "A steel scoop in a heap of loose namkeen", by: "Prashant Sahu", licence: "CC BY-SA 4.0", licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0", page: "https://commons.wikimedia.org/wiki/File:Indian_Snack_in_a_bowl_(Namkeen).jpg" },
@@ -31,3 +33,13 @@ export const PRODUCT_PHOTO: Record<string, PhotoKey> = { p1: 'cookie-tray', p2: 
 export const storePhoto = (id: string): PhotoKey => STORE_PHOTO[id] ?? 'provisions-front'
 export const shelfPhoto = (id: string, storeId?: string): PhotoKey => SHELF_PHOTO[id] ?? (storeId ? storePhoto(storeId) : 'grocery-aisle')
 export const productPhoto = (id: string, kind?: 'cookie' | 'chips'): PhotoKey => PRODUCT_PHOTO[id] ?? (kind === 'chips' ? 'banana-chips' : 'cookie-tray')
+
+const placeholders = new Map<string, string>()
+/** A blurred ThumbHash data URL of the photograph to show while it loads, or '' when none was baked. */
+export function photoPlaceholder(k: string): string {
+  const hash = THUMBHASHES[k]
+  if (!hash || typeof atob !== 'function') return ''
+  let url = placeholders.get(k)
+  if (!url) placeholders.set(k, (url = thumbHashToDataURL(Uint8Array.from(atob(hash), (c) => c.charCodeAt(0)))))
+  return url
+}

@@ -1,0 +1,73 @@
+/* <StoreMap>: every class starts with sm-. maplibre's own stylesheet is injected as the sub-layer legacy.maplibre,
+   so the plain legacy rules below win over it without !important. */
+@layer legacy {
+  .sm { --sm-shadow: 0 1px 2px rgba(31, 27, 24, .06), 0 12px 32px -20px rgba(31, 27, 24, .35); position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); isolation: isolate; }
+  .sm-map { position: absolute; inset: 0; }
+  .sm.failed .sm-map { display: none; }
+  .sm-note { position: absolute; z-index: 3; left: 10px; top: 10px; padding: 4px 8px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .92); font: 400 12px/1.3 var(--sans); color: var(--muted); pointer-events: none; }
+  .sm.failed .sm-note { display: none; }
+  .sm-loading { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: linear-gradient(100deg, var(--surface) 30%, color-mix(in srgb, var(--paper) 70%, var(--surface)) 50%, var(--surface) 70%) 0 0 / 300% 100%; animation: sm-shimmer 1.6s linear infinite; }
+  .sm-loading span { padding: 6px 12px; border-radius: 999px; background: var(--paper); color: var(--muted); font: 500 13px/1 var(--sans); }
+  @keyframes sm-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+  /* visually hidden but read by screen readers */
+  .sm-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  /* a keyboard user tabbing into the list sees it, like a skip link */
+  .sm-vh:focus-within { z-index: 4; left: 10px; right: 10px; bottom: 10px; width: auto; height: auto; max-height: calc(100% - 20px); margin: 0; padding: 4px 16px; overflow-y: auto; clip: auto; clip-path: none; white-space: normal; background: var(--paper); border-radius: var(--radius-sm); box-shadow: var(--sm-shadow); }
+
+  /* shown in place of the map when WebGL or the tiles fail */
+  .sm-fallback { position: absolute; inset: 0; overflow-y: auto; padding: 20px; background: var(--paper); }
+  .sm-fallback > p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+  :is(.sm-fallback, .sm-vh) ul { margin: 0; padding: 0; list-style: none; }
+  :is(.sm-fallback, .sm-vh) li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--rule-s); }
+  :is(.sm-fallback, .sm-vh) li:first-child { border-top: 0; }
+  :is(.sm-fallback, .sm-vh) a { display: inline-flex; align-items: center; min-height: 32px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  :is(.sm-fallback, .sm-vh) a:hover { color: var(--oxblood); }
+  :is(.sm-fallback, .sm-vh) li span { font-size: 13px; color: var(--muted); }
+  :is(.sm-fallback, .sm-vh) li span b { font: 500 13px var(--mono); color: var(--ink); }
+
+  /* ---------- price pins (the button is positioned by maplibre; visuals sit on the inner span so its transform is ours) ---------- */
+  .maplibregl-marker.sm-pin { z-index: 1; padding: 0 0 7px; margin: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .maplibregl-marker.sm-pin.is-active { z-index: 3; }
+  .maplibregl-marker.sm-pin:focus-visible { outline: none; }
+  .sm-pin-body { position: relative; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 10px; border-radius: 999px; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px rgba(31, 27, 24, .12), 0 2px 6px rgba(31, 27, 24, .18); font: 400 12px/1 var(--sans); white-space: nowrap; transform-origin: 50% 100%; transition: transform 160ms ease-out, background-color 160ms ease-out, color 160ms ease-out; }
+  .sm-pin-body::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; background: inherit; transform: rotate(45deg); border-radius: 0 0 2px 0; box-shadow: 1px 1px 0 rgba(31, 27, 24, .1); z-index: -1; }
+  .sm-pin-body b { font: 500 13px/1 var(--mono); letter-spacing: -.01em; }
+  .sm-pin-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--surface); font: 500 11px/1 var(--mono); color: var(--ink); transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .sm-pin:hover .sm-pin-body { transform: scale(1.06); }
+  .sm-pin.is-active .sm-pin-body { background: var(--ink); color: #fff; transform: scale(1.06); }
+  .sm-pin.is-active .sm-pin-n { background: rgba(255, 255, 255, .16); color: #fff; }
+  .sm-pin:focus-visible .sm-pin-body { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--oxblood); }
+
+  /* ---------- popup card ---------- */
+  /* maplibre gives the popup no z-index, so pins (1, active 3) would paint over the open card */
+  .sm-popup { z-index: 4; }
+  .sm-popup .maplibregl-popup-tip { display: none; }
+  .sm-popup .maplibregl-popup-content { padding: 0; overflow: hidden; border-radius: var(--radius); background: var(--paper); box-shadow: var(--sm-shadow), 0 0 0 1px rgba(31, 27, 24, .06); }
+  .sm-popup .maplibregl-popup-close-button { z-index: 2; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, .94); box-shadow: 0 1px 3px rgba(31, 27, 24, .2); font: 400 20px/1 var(--sans); color: var(--ink); }
+  .sm-popup .maplibregl-popup-close-button:hover { background: #fff; }
+  .sm-card { display: block; width: min(260px, calc(100vw - 72px)); color: inherit; text-decoration: none; }
+  .sm-card:focus-visible { outline: 2px solid var(--oxblood); outline-offset: -2px; }
+  .sm-card-photo { aspect-ratio: 3 / 2; overflow: hidden; background: var(--surface); }
+  .sm-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 300ms ease-out; }
+  .sm-card:hover .sm-card-photo img { transform: scale(1.03); }
+  .sm-card-body { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px; font: 400 13px/1.45 var(--sans); color: var(--muted); }
+  .sm-card-body h3 { margin: 0 0 2px; font: 500 15px/1.3 var(--sans); color: var(--ink); }
+  .sm-card-body p { margin: 0; }
+  .sm-card-body b { font: 500 13px var(--mono); color: var(--ink); }
+  .sm-card-go { margin-top: 6px; font-weight: 500; color: var(--oxblood); text-decoration: underline; text-underline-offset: 3px; }
+
+  /* ---------- maplibre chrome in the site's type ---------- */
+  .sm .maplibregl-map { font: 400 12px/1.4 var(--sans); }
+  .sm .maplibregl-ctrl.maplibregl-ctrl-attrib { background: rgba(255, 255, 255, .85); border-top-left-radius: var(--radius-sm); font-size: 11px; color: var(--muted); }
+  .sm .maplibregl-ctrl-attrib a { color: var(--muted); }
+  .sm .maplibregl-ctrl-group { border-radius: var(--radius-sm); box-shadow: 0 0 0 1px rgba(31, 27, 24, .12), 0 2px 6px rgba(31, 27, 24, .12); }
+  .sm .maplibregl-ctrl-group button { width: 36px; height: 36px; }
+  .sm .maplibregl-cooperative-gesture-screen { background: rgba(31, 27, 24, .45); font: 500 16px/1.3 var(--sans); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sm-pin-body, .sm-pin-n, .sm-card-photo img { transition: none; }
+    .sm-loading { animation: none; }
+    .sm-pin:hover .sm-pin-body, .sm-pin.is-active .sm-pin-body, .sm-card:hover .sm-card-photo img { transform: none; }
+  }
+}

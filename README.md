@@ -33,7 +33,26 @@ Still local for now: the workspace data (shelves, bookings, stock, photos) lives
 
 ## Frontend stack
 
-React 19, Vite, Tailwind v4 (utilities only; the hand-written CSS lives in a `legacy` cascade layer below them), Motion, Lucide icons. Effects come from the shadcn registries in `components.json` (Magic UI, Motion Primitives, Aceternity, React Bits, Animate UI) in `src/components/fx` and `src/components/animate-ui`. The hero light is a WebGPU shader (`src/fx/shoplight.wgsl`) rendered with [vgpu](https://vgpu.sh), with a CSS gradient where WebGPU is unavailable.
+React 19, Vite, Tailwind v4 (utilities only; the hand-written CSS lives in a `legacy` cascade layer below them), Motion, Lucide icons, shadcn/ui components (`src/components/ui`, Radix). Heavy pieces load only where they are used:
+
+| Where | Library |
+| --- | --- |
+| Landing hero: the shelf photo develops, then gains depth parallax with the pointer | [vgpu](https://vgpu.sh) (WebGPU), `src/fx/develop.ts`; plain photo without WebGPU or with reduced motion |
+| Booking receipt foil | vgpu, `src/fx/holo.ts`; CSS foil fallback |
+| "How a shelf trial works" pinned scroll story, smooth scrolling on public pages | GSAP + ScrollTrigger, Lenis |
+| Store map on the landing page and `/shelves` | MapLibre GL with OpenFreeMap tiles (OpenStreetMap data, no API key); pins are approximate, per neighbourhood (`src/lib/geo.ts`) |
+| Workspace charts, command palette (Ctrl+K), toasts, rolling figures | Recharts (shadcn chart), cmdk, Sonner, NumberFlow |
+| Photo placeholders, card-to-page photo transition | ThumbHash, the browser's View Transitions API |
+| Arjun's face and lip-sync | Hand-drawn SVG (`src/onboard/Avatar.tsx`) driven by speech word events |
+
+Generated assets (commit the output):
+
+```powershell
+node scripts/bake-depth.mjs       # public/photos/<key>-depth.webp, one depth map per photo (downloads a small Depth Anything model once)
+node scripts/bake-thumbhash.mjs   # src/lib/thumbhashes.ts
+```
+
+Run both after adding or replacing a photo in `public/photos`.
 
 ## Live vs simulated
 

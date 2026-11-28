@@ -8,6 +8,7 @@ import { photoSrc } from '../lib/photos'
 import { BRAND, STORE, applyStoreAnswers, brandAbout, brandProduct, matchOption, storeShelf, summary, type Answers, type Ask } from './script'
 import { canListen, canSpeak, listen, speak, stopSpeaking } from './voice'
 import { Tour } from './Tour'
+import { Avatar } from './Avatar'
 import { REPLAY, clearOnboarding, onboardingPending } from './flag'
 import './onboard.css'
 
@@ -82,6 +83,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
   const voiceRef = useRef(voice)
   voiceRef.current = voice
   const stopListen = useRef<() => void>(() => {})
+  const lips = useRef<((word: string) => void) | null>(null) // the avatar's mouth follows each spoken word
   const scroller = useRef<HTMLDivElement>(null)
   const alive = useRef(true)
   useEffect(() => {
@@ -112,7 +114,10 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     }, 28)
     if (voiceRef.current) {
       setMode('speaking')
-      const heard = await speak([line, ...(list ?? [])].join('. '), (i) => setShown((s) => Math.max(s, Math.min(line.length, i + 12))))
+      const heard = await speak([line, ...(list ?? [])].join('. '), (i, w) => {
+        setShown((s) => Math.max(s, Math.min(line.length, i + 12)))
+        lips.current?.(w)
+      })
       if (alive.current) setMode('idle')
       if (!heard && alive.current && voiceRef.current) {
         // blocked: carry on as a typed chat; the first tap on the page switches the voice on
@@ -232,7 +237,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     if (!line) return
     void (async () => {
       setMode('speaking')
-      await speak([line.text, ...(line.list ?? [])].join('. '))
+      await speak([line.text, ...(line.list ?? [])].join('. '), (_, w) => lips.current?.(w))
       if (!alive.current) return
       setMode('idle')
       if (q && q.kind !== 'photo') void hear((t) => voiceAnswer(q, t))
@@ -313,14 +318,10 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
       <aside className="ob-side" style={{ backgroundImage: `url(${photoSrc(role === 'supplier' ? 'biscuit-aisle' : 'grocery-sacks', true)})` }}>
         <div className="ob-side__shade" />
         <div className="ob-agent">
-          <div className="ob-orb" data-mode={mode} aria-hidden="true">
+          <div className="ob-orb" data-mode={mode} data-blocked={blocked || undefined} aria-hidden="true">
             <span className="ob-ring" />
             <span className="ob-ring ob-ring--2" />
-            <span className="ob-core">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <i key={i} style={{ animationDelay: `${i * 110}ms` }} />
-              ))}
-            </span>
+            <Avatar mode={mode} blocked={blocked} cue={lips} />
           </div>
           <p className="ob-name">{AGENT}</p>
           <p className="ob-role">Shelf Theory guide</p>

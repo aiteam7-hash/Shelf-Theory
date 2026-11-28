@@ -317,6 +317,23 @@
 
   .ws .fade-in { animation-duration: 200ms; }
 
+  /* ---------- search, sheets, row actions, charts (shadcn/ui parts) ---------- */
+  .ws-portal { display: contents; }
+  .ws-search { display: inline-flex; align-items: center; gap: 8px; height: 40px; min-width: 220px; padding: 0 8px 0 12px; border: 1px solid var(--ws-line); border-radius: var(--radius-sm); background: var(--paper); color: var(--muted); font-size: 14px; cursor: pointer; transition: border-color 150ms ease-out, color 150ms ease-out; }
+  .ws-search:hover { border-color: var(--ws-line-x); color: var(--ink); }
+  .ws-search kbd { margin-left: auto; padding: 2px 6px; border: 1px solid var(--ws-line); border-radius: 4px; background: var(--ws-head); font: 500 11px/1.4 var(--mono); color: var(--muted); }
+  .ws .kpi-spark { display: block; margin: 8px -4px -6px; }
+  .ws .chart-panel .panel-h { margin-bottom: 10px; }
+  .ws .chart-panel .panel-h p { margin-top: 2px; }
+  .ws .chart-note { margin-top: 10px; }
+  .ws [data-slot='table-container'] { border-color: var(--ws-line); }
+  .ws [data-slot='table-container'] th, .ws [data-slot='table-container'] td { border-bottom-color: var(--ws-line-s); }
+  .ws [data-slot='table-container'] thead th { border-bottom-color: var(--ws-line); }
+  .ws .row-menu { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); color: var(--muted); transition: background 150ms ease-out, color 150ms ease-out; }
+  .ws .row-menu:hover, .ws .row-menu[data-state='open'] { background: var(--surface); color: var(--ink); }
+  .ws .row-menu:focus-visible { outline: 2px solid var(--oxblood); outline-offset: 1px; }
+  .ws-sheet .stack { gap: 14px; }
+
   /* ---------- tablet and phone ---------- */
   @media (max-width: 960px) {
     .ws { grid-template-columns: minmax(0, 1fr); }
@@ -328,6 +345,9 @@
     .ws-bar { padding: 0 12px; gap: 10px; }
     .ws .acct-name { display: none; }
     .ws .acct-btn { padding: 0 6px; }
+    .ws-search { min-width: 0; width: 44px; height: 44px; padding: 0; justify-content: center; }
+    .ws-search-text, .ws-search kbd { display: none; }
+    .ws .row-menu { width: 44px; height: 44px; }
     .ws .btn, .ws .btn.sm, .ws .chip { min-height: 44px; }
     .ws .shelf-panel, .ws .review-item { grid-template-columns: minmax(0, 1fr); }
   }

@@ -10,8 +10,9 @@ type Mode = 'pending' | 'live' | 'still'
 
 /**
  * The hero photograph. With WebGPU and motion allowed it develops through a vgpu shader, timed from `start`
- * (the moment the hero's words begin to enter), pausing while the hero is off screen; then the canvas goes
- * and the plain photograph stays. Without WebGPU, or under reduced motion, it is the plain photograph from
+ * (the moment the hero's words begin to enter), pausing while the hero is off screen. With the photo's baked depth
+ * map (scripts/bake-depth.mjs) the canvas then stays and the photograph leans toward the pointer, or the phone's
+ * tilt, in slight 2.5D parallax; without one the canvas goes and the plain photograph stays. Without WebGPU, or under reduced motion, it is the plain photograph from
  * the first paint. `onReady` fires once the first developed frame is up, or at once for the plain photograph.
  */
 export function HeroPhoto({ photo, focus, start, onReady, className }: { photo: PhotoKey; focus: [number, number]; start: number | null; onReady: () => void; className?: string }) {
@@ -63,6 +64,7 @@ export function HeroPhoto({ photo, focus, start, onReady, className }: { photo: 
           img.current!,
           {
             focus,
+            depthSrc: `/photos/${photo}-depth.webp`,
             progress: () => {
               const c = clock.current
               if (c.start === null) return null

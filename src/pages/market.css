@@ -61,6 +61,17 @@
   .mk-card-body .mk-card-price { margin-top: 6px; color: var(--ink); }
   .mk-card-price b { font: 500 15px var(--mono); }
 
+  /* ---------- results with the store map (/shelves) ---------- */
+  .mk-results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 40%); gap: 32px; align-items: start; }
+  .mk-results .mk-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .mk-mapcol { position: sticky; top: calc(var(--site-h) + 16px); height: calc(100vh - var(--site-h) - 32px); min-height: 420px; max-height: 780px; }
+  .mk-cell { border-radius: var(--radius); outline: 2px solid transparent; outline-offset: 8px; transition: outline-color 200ms ease-out; }
+  .mk-cell[data-picked] { outline-color: var(--ink); }
+  .mk-view { display: none; }
+  .mk-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font: 500 14px/1 var(--sans); color: var(--muted); cursor: pointer; transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .mk-view button:hover { color: var(--ink); }
+  .mk-view button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+
   /* ---------- shelf detail ---------- */
   .mk-gallery { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: 1fr 1fr; gap: 8px; height: clamp(320px, 40vw, 520px); margin-top: 24px; border-radius: var(--radius); overflow: hidden; }
   .mk-gallery .mk-photo { aspect-ratio: auto; height: 100%; border-radius: 0; }
@@ -158,6 +169,10 @@
     .mk-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 1000px) {
+    .mk-results { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .mk-view { display: inline-flex; justify-self: start; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); }
+    .mk-results[data-view='list'] .mk-mapcol, .mk-results[data-view='map'] .mk-grid { display: none; }
+    .mk-mapcol { position: static; height: min(70vh, 560px); min-height: 360px; }
     .mk-detail { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'studio' 'book' 'info'; gap: 40px; }
     .mk-a-book { position: static; }
     .mk-hero, .mk-split { grid-template-columns: minmax(0, 1fr); gap: 32px; }

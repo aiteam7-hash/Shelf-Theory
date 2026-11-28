@@ -1,0 +1,15 @@
+@layer legacy {
+  /* The ThumbHash sits behind the photo as the frame's background; the photo fades in once decoded. */
+  .ph-frame { background-size: cover; background-position: center; }
+  .ph-frame > img.ph-img { opacity: 0; transition: opacity 200ms ease-out, transform 300ms ease-out; }
+  .ph-frame > img.ph-img.ph-in { opacity: 1; }
+
+  /* Shared-element page transitions (src/lib/viewTransition.ts): the card photo grows into the shelf page. */
+  ::view-transition-group(*) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 280ms; height: 100%; object-fit: cover; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ph-frame > img.ph-img { transition: none; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
+}

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ChartColumn, IndianRupee, LayoutDashboard, MessagesSquare, Package, Plus, Search, Timer } from 'lucide-react'
 import { useStore } from '../lib/store'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   PerfRow,
   bookingMoney,
@@ -16,11 +17,15 @@ import {
   stockSummary,
   storeOf,
 } from '../lib/logic'
-import { fmtDate, num, pct, rupees, uid } from '../lib/format'
+import { addDays, fmtDate, num, pct, rupees, today, uid } from '../lib/format'
 import { ackReturn, confirmReturn, saveProduct } from '../lib/actions'
 import { Badge, Empty, Modal, bookingLabel, bookingTone, downscale } from '../components/ui'
 import { ProductPack } from '../art/art'
-import { IdCell, Kpi, Thumb, PageHead, QueryThread, Tasks, TrialDetail, WorkspaceShell, evidenceCell, storeThumb } from './shared'
+import { IdCell, Kpi, RowMenu, Thumb, PageHead, QueryThread, Tasks, TrialDetail, WorkspaceShell, WsSheet, evidenceCell, storeThumb } from './shared'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ByStore, SoldPerDay, Sparkline } from './LazyCharts'
+import { dailySold, trialWindow } from './series'
+import { Count, Rupees } from './Figure'
 import { PlacementCard, greeting } from './LiveShelves'
 import type { Product } from '../lib/types'
 
@@ -97,14 +102,22 @@ function Overview() {
   const done = bookings.filter((b) => b.status === 'completed')
   const sold = bookings.reduce((a, b) => a + stockSummary(db, b.id).sold, 0)
   const onShelf = bookings.filter((b) => ['active', 'confirmed'].includes(b.status))
+  const spark = dailySold(db, bookings, addDays(today(), -13), today())
+  const sold14 = spark.reduce((a, r) => a + r.total, 0)
   return (
     <>
       <PageHead title={`${greeting()}, ${sup.name}`} sub={`${active.length} active ${active.length === 1 ? 'trial' : 'trials'} · ${decisions.length} ${decisions.length === 1 ? 'thing needs' : 'things need'} you today`} actions={<Link to="/shelves" className="btn accent"><Search size={16} aria-hidden /> Find shelves</Link>} />
       <div className="kpis">
-        <Kpi label="Active trials" value={active.length} to="/app/supplier/trials" />
-        <Kpi label="Packs sold" value={num(sold)} note="across all trials" to="/app/supplier/performance" />
-        <Kpi label="Completed trials" value={done.length} to="/app/supplier/performance" />
-        <Kpi label="Shelf fees paid" value={rupees(bookings.filter((b) => b.paymentId).reduce((a, b) => a + bookingMoney(db, b).netFee, 0))} note="net of credits" to="/app/supplier/payments" />
+        <Kpi label="Active trials" value={<Count n={active.length} />} to="/app/supplier/trials" />
+        <Kpi
+          label="Packs sold"
+          value={<Count n={sold} />}
+          note={sold14 ? <><span className="mono">{num(sold14)}</span> in the last 14 days</> : 'across all trials'}
+          spark={sold14 > 0 && <Sparkline rows={spark} label={`Packs sold per day, ${fmtDate(spark[0].date)} to ${fmtDate(spark[13].date)}: ${sold14} in total`} />}
+          to="/app/supplier/performance"
+        />
+        <Kpi label="Completed trials" value={<Count n={done.length} />} to="/app/supplier/performance" />
+        <Kpi label="Shelf fees paid" value={<Rupees paise={bookings.filter((b) => b.paymentId).reduce((a, b) => a + bookingMoney(db, b).netFee, 0)} />} note="net of credits" to="/app/supplier/payments" />
       </div>
       <section className="section" aria-labelledby="todo-h">
         <h2 id="todo-h">Needs your attention</h2>
@@ -134,35 +147,45 @@ function TrialsTable({ bookings }: { bookings: ReturnType<typeof useMine>['booki
   const nav = useNavigate()
   if (!bookings.length) return <Empty title="No trials yet" action={<Link className="btn quiet" to="/shelves">Find a shelf</Link>}>Request a shelf and the booking shows up here.</Empty>
   return (
-    <div className="tbl-wrap">
-      <table>
-        <thead>
-          <tr><th>Store</th><th>Product</th><th>Status</th><th>Dates</th><th className="num">Delivered</th><th className="num">Sold</th><th className="num">Left</th><th className="num">Fee</th><th>Evidence</th><th>Next</th></tr>
-        </thead>
-        <tbody>
+    <Table>
+        <TableHeader>
+          <TableRow><TableHead>Store</TableHead><TableHead>Product</TableHead><TableHead>Status</TableHead><TableHead>Dates</TableHead><TableHead className="num">Delivered</TableHead><TableHead className="num">Sold</TableHead><TableHead className="num">Left</TableHead><TableHead className="num">Fee</TableHead><TableHead>Evidence</TableHead><TableHead>Next</TableHead><TableHead><span className="sr">Actions</span></TableHead></TableRow>
+        </TableHeader>
+        <TableBody>
           {bookings.map((b) => {
             const s = stockSummary(db, b.id)
             const st = storeOf(db, b)
             const to = b.status === 'approved' ? `/checkout/${b.id}` : `/app/supplier/trials/${b.id}`
             const nxt = b.status === 'approved' ? 'Pay to confirm' : b.status === 'requested' ? 'Awaiting store' : bookingPhase(db, b)
             return (
-              <tr key={b.id} className="clickable" onClick={() => nav(to)}>
-                <td><IdCell k={storeThumb(st.id)} title={st.name} sub={st.neighbourhood} to={to} /></td>
-                <td>{productOf(db, b).name}</td>
-                <td><Badge tone={bookingTone(b.status)}>{bookingLabel[b.status]}</Badge></td>
-                <td className="mono nowrap">{fmtDate(b.startDate)} – {fmtDate(b.endDate)}</td>
-                <td className="num">{s.delivered || '—'}</td>
-                <td className="num">{s.delivered ? s.sold : '—'}</td>
-                <td className="num">{s.delivered ? s.remaining : '—'}</td>
-                <td className="num">{rupees(b.feePaise)}</td>
-                <td>{evidenceCell(db, b)}</td>
-                <td className="muted">{nxt}</td>
-              </tr>
+              <TableRow key={b.id} className="clickable" onClick={() => nav(to)}>
+                <TableCell><IdCell k={storeThumb(st.id)} title={st.name} sub={st.neighbourhood} to={to} /></TableCell>
+                <TableCell>{productOf(db, b).name}</TableCell>
+                <TableCell><Badge tone={bookingTone(b.status)}>{bookingLabel[b.status]}</Badge></TableCell>
+                <TableCell className="mono nowrap">{fmtDate(b.startDate)} – {fmtDate(b.endDate)}</TableCell>
+                <TableCell className="num">{s.delivered || '—'}</TableCell>
+                <TableCell className="num">{s.delivered ? s.sold : '—'}</TableCell>
+                <TableCell className="num">{s.delivered ? s.remaining : '—'}</TableCell>
+                <TableCell className="num">{rupees(b.feePaise)}</TableCell>
+                <TableCell>{evidenceCell(db, b)}</TableCell>
+                <TableCell className="muted">{nxt}</TableCell>
+                <TableCell className="cell-act" onClick={(e) => e.stopPropagation()}>
+                  <RowMenu
+                    label={`Actions for ${productOf(db, b).name} at ${st.name}`}
+                    items={[
+                      b.status === 'approved' && { label: 'Pay to confirm', to: `/checkout/${b.id}` },
+                      { label: 'Open trial', to: `/app/supplier/trials/${b.id}` },
+                      ['active', 'completed'].includes(b.status) && { label: 'Renew placement', to: `/shelves/${b.shelfId}?product=${b.productId}&qty=${b.qty}` },
+                      { label: 'Shelf listing', to: `/shelves/${b.shelfId}` },
+                      { label: 'Store page', to: `/stores/${st.id}` },
+                    ]}
+                  />
+                </TableCell>
+              </TableRow>
             )
           })}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
   )
 }
 function Trials() {
@@ -210,30 +233,28 @@ function Products() {
           Enter the pack’s width, height and prices. Shelves then show how many of your packs fit across, and you can book a trial.
         </Empty>
       ) : (
-        <div className="tbl-wrap">
-          <table>
-            <thead><tr><th>Product</th><th>Category</th><th className="num">MRP</th><th className="num">Your proceeds</th><th>Size</th><th className="num">Pack width</th><th className="num">Available</th><th /></tr></thead>
-            <tbody>
+        <Table>
+            <TableHeader><TableRow><TableHead>Product</TableHead><TableHead>Category</TableHead><TableHead className="num">MRP</TableHead><TableHead className="num">Your proceeds</TableHead><TableHead>Size</TableHead><TableHead className="num">Pack width</TableHead><TableHead className="num">Available</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>
               {list.map((p) => (
-                <tr key={p.id}>
-                  <td>
+                <TableRow key={p.id}>
+                  <TableCell>
                     <div className="idcell">
                       <ProductPack product={p} className="pack-thumb" />
                       <div><b>{p.name}</b><span className="hint">{p.variant}</span></div>
                     </div>
-                  </td>
-                  <td>{p.category}</td>
-                  <td className="num">{rupees(p.mrpPaise)}</td>
-                  <td className="num">{rupees(p.proceedsPaise)}</td>
-                  <td className="mono">{p.packSize}</td>
-                  <td className="num">{p.packWidthCm} cm</td>
-                  <td className="num">{num(p.qtyAvailable)}</td>
-                  <td className="cell-act"><button className="btn sm quiet" onClick={() => setEdit({ ...p })}>Edit</button></td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{p.category}</TableCell>
+                  <TableCell className="num">{rupees(p.mrpPaise)}</TableCell>
+                  <TableCell className="num">{rupees(p.proceedsPaise)}</TableCell>
+                  <TableCell className="mono">{p.packSize}</TableCell>
+                  <TableCell className="num">{p.packWidthCm} cm</TableCell>
+                  <TableCell className="num">{num(p.qtyAvailable)}</TableCell>
+                  <TableCell className="cell-act"><button className="btn sm quiet" onClick={() => setEdit({ ...p })}>Edit</button></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
       )}
       <p className="hint" style={{ marginTop: 8 }}>“Your proceeds” is what you receive per pack sold; the store keeps the difference to MRP. Available is stock not yet committed to a trial.</p>
       {edit && <ProductDialog p={edit} isNew={!list.some((x) => x.id === edit.id)} onClose={() => setEdit(null)} />}
@@ -292,41 +313,47 @@ function Performance() {
   const rows = useMemo(() => (pid ? perfRows(db, pid) : []), [db, pid])
   const insights = useMemo(() => insightsFor(rows, product?.name ?? ''), [rows, product])
   const sorted = [...rows].sort((a, b) => ((a[sort.k] ?? -1) > (b[sort.k] ?? -1) ? 1 : -1) * sort.dir)
+  const daily = useMemo(() => {
+    const bs = rows.map((r) => byId(db.bookings, r.bookingId)!)
+    const w = trialWindow(bs)
+    if (!w) return null
+    const dr = dailySold(db, bs, w.from, w.to)
+    return { rows: dr, total: dr.reduce((a, r) => a + r.total, 0), series: rows.map((r) => ({ key: r.bookingId, label: r.neighbourhood })) }
+  }, [db, rows])
   if (!prods.length) return <><PageHead title="Performance" /><Empty title="No trial data yet" action={<Link className="btn quiet" to="/shelves">Find a shelf</Link>}>Performance appears once a trial is on the shelf and recording sales.</Empty></>
   const val = (r: PerfRow) => (metric === 'sold' ? r.sold : metric === 'sellThrough' ? r.sellThrough : r.costPerUnit ?? 0)
-  const max = Math.max(1, ...rows.map(val))
   const fmt = (r: PerfRow) => (metric === 'sold' ? `${r.sold} packs` : metric === 'sellThrough' ? pct(r.sellThrough) : r.costPerUnit != null ? rupees(r.costPerUnit) : '—')
   const th = (k: SortKey, label: string, isNum = true) => (
-    <th className={isNum ? 'num' : ''} aria-sort={sort.k === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+    <TableHead className={isNum ? 'num' : ''} aria-sort={sort.k === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="sort" onClick={() => setSort((s) => ({ k, dir: s.k === k ? (-s.dir as 1 | -1) : -1 }))}>
         {label}
         {sort.k === k ? sort.dir === 1 ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden /> : <span className="sort-sp" aria-hidden />}
       </button>
-    </th>
+    </TableHead>
   )
   return (
     <>
       <PageHead title="Performance" sub="One product, compared across the stores it was tried in." />
       <div className="toolbar">
         <label className="field"><span>Product</span><select value={pid} onChange={(e) => { setPid(e.target.value); setHl([]) }}>{prods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <div className="seg light" role="group" aria-label="Chart metric">
-          {([['sold', 'Units sold'], ['sellThrough', 'Sell-through'], ['costPerUnit', 'Shelf cost per pack']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{l}</button>)}
-        </div>
+        <Tabs value={metric} onValueChange={(v) => setMetric(v as typeof metric)}>
+          <TabsList aria-label="Chart metric" className="max-w-full overflow-x-auto border border-[var(--rule)] bg-paper p-1 group-data-[orientation=horizontal]/tabs:h-auto">
+            {([['sold', 'Units sold'], ['sellThrough', 'Sell-through'], ['costPerUnit', 'Shelf cost per pack']] as const).map(([k, l]) => (
+              <TabsTrigger key={k} value={k} className="min-h-9 flex-none px-3 data-[state=active]:bg-secondary data-[state=active]:shadow-none max-[960px]:min-h-10">{l}</TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
       {rows.length === 0 ? <Empty title="No stores yet for this product" action={<Link className="btn quiet" to="/shelves">Find a shelf</Link>}>Book a shelf for it to start comparing stores.</Empty> : (
         <>
           <div className="grid2 perf-top">
             <section className="panel" aria-labelledby="chart-h">
               <div className="panel-h"><h2 id="chart-h">{product?.name} by store</h2></div>
-              <div className="bars" role="img" aria-label={`${product?.name} by store`}>
-                {rows.map((r) => (
-                  <div key={r.bookingId} className={`bar-row ${hl.includes(r.bookingId) ? 'hl' : ''}`}>
-                    <span>{r.neighbourhood}{r.early && <span className="hint"> · early</span>}</span>
-                    <div className="bar-track"><div className={`bar-fill ${r.status === 'active' ? 'alt' : ''}`} style={{ width: `${(val(r) / max) * 100}%` }} /></div>
-                    <b className="mono">{fmt(r)}</b>
-                  </div>
-                ))}
-              </div>
+              <ByStore
+                label={`${product?.name}, ${metric === 'sold' ? 'units sold' : metric === 'sellThrough' ? 'sell-through' : 'shelf cost per pack'} by store: ${rows.map((r) => `${r.neighbourhood} ${fmt(r)}`).join(', ')}`}
+                highlight={hl}
+                rows={rows.map((r) => ({ id: r.bookingId, label: r.early ? `${r.neighbourhood} · early` : r.neighbourhood, value: val(r), display: fmt(r), live: r.status === 'active' }))}
+              />
               <p className="legend" style={{ marginTop: 12 }}><span><i className="bar-done" />Completed</span><span><i className="bar-live" />Still running</span></p>
             </section>
             <section className="panel" aria-labelledby="ins-h">
@@ -342,27 +369,41 @@ function Performance() {
               <p className="hint" style={{ marginTop: 10 }}>Written by rules from recorded figures, not a live model. Patterns are about stores and neighbourhoods; no shopper data is recorded.</p>
             </section>
           </div>
+          {daily && (
+            <section className="section panel chart-panel" aria-labelledby="daily-h">
+              <div className="panel-h">
+                <div>
+                  <h2 id="daily-h">Packs sold per day</h2>
+                  <p className="hint">{product?.name} across {rows.length === 1 ? 'its trial' : `${rows.length} trials`}, <span className="mono">{fmtDate(daily.rows[0].date)} – {fmtDate(daily.rows[daily.rows.length - 1].date)}</span></p>
+                </div>
+                <span className="mono small">{num(daily.total)} packs</span>
+              </div>
+              {daily.total > 0 ? (
+                <SoldPerDay rows={daily.rows} series={daily.series} label={`${product?.name} packs sold per day: ${daily.total} in total across ${rows.map((r) => r.neighbourhood).join(', ')}`} />
+              ) : (
+                <p className="muted">No sales recorded in this window yet.</p>
+              )}
+            </section>
+          )}
           <section className="section" id="perf-table">
-            <div className="tbl-wrap">
-              <table>
-                <thead><tr>{th('store', 'Store', false)}{th('sold', 'Sold')}{th('sellThrough', 'Sell-through')}{th('soldVerified', 'Sold on verified days')}{th('costPerUnit', 'Shelf cost per pack')}{th('contribution', 'Contribution after fees')}</tr></thead>
-                <tbody>
+            <Table>
+                <TableHeader><TableRow>{th('store', 'Store', false)}{th('sold', 'Sold')}{th('sellThrough', 'Sell-through')}{th('soldVerified', 'Sold on verified days')}{th('costPerUnit', 'Shelf cost per pack')}{th('contribution', 'Contribution after fees')}</TableRow></TableHeader>
+                <TableBody>
                   {sorted.map((r) => {
                     const b = byId(db.bookings, r.bookingId)!
                     return (
-                      <tr key={r.bookingId} className={hl.includes(r.bookingId) ? 'hl' : ''}>
-                        <td><IdCell k={storeThumb(b.storeId)} title={r.store} sub={`${r.neighbourhood} · ${r.status}`} to={`/app/supplier/trials/${r.bookingId}`} /></td>
-                        <td className="num">{r.sold} of {r.delivered}</td>
-                        <td className="num">{pct(r.sellThrough)}</td>
-                        <td className="num">{r.soldVerified}</td>
-                        <td className="num">{r.costPerUnit != null ? rupees(r.costPerUnit) : '—'}</td>
-                        <td className="num">{r.contribution != null ? rupees(r.contribution) : <span className="muted">No cost data</span>}</td>
-                      </tr>
+                      <TableRow key={r.bookingId} className={hl.includes(r.bookingId) ? 'hl' : ''}>
+                        <TableCell><IdCell k={storeThumb(b.storeId)} title={r.store} sub={`${r.neighbourhood} · ${r.status}`} to={`/app/supplier/trials/${r.bookingId}`} /></TableCell>
+                        <TableCell className="num">{r.sold} of {r.delivered}</TableCell>
+                        <TableCell className="num">{pct(r.sellThrough)}</TableCell>
+                        <TableCell className="num">{r.soldVerified}</TableCell>
+                        <TableCell className="num">{r.costPerUnit != null ? rupees(r.costPerUnit) : '—'}</TableCell>
+                        <TableCell className="num">{r.contribution != null ? rupees(r.contribution) : <span className="muted">No cost data</span>}</TableCell>
+                      </TableRow>
                     )
                   })}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
             <p className="hint" style={{ marginTop: 8 }}>Contribution = packs sold × (your proceeds − your cost) − net shelf fee. Shown only where you entered a cost.</p>
           </section>
         </>
@@ -379,29 +420,27 @@ function Payments() {
     <>
       <PageHead title="Payments" sub="Shelf fee, sales proceeds and platform commission, kept apart." />
       {!paid.length ? <Empty title="No payments yet" action={<Link className="btn quiet" to="/app/supplier/trials">See trials</Link>}>A payment appears here after you check out an approved booking.</Empty> : (
-        <div className="tbl-wrap">
-          <table>
-            <thead><tr><th>Booking</th><th>Receipt</th><th className="num">Shelf fee paid</th><th className="num">Credits</th><th className="num">Commission</th><th className="num">Proceeds owed to you</th><th>Stock settlement</th></tr></thead>
-            <tbody>
+        <Table>
+            <TableHeader><TableRow><TableHead>Booking</TableHead><TableHead>Receipt</TableHead><TableHead className="num">Shelf fee paid</TableHead><TableHead className="num">Credits</TableHead><TableHead className="num">Commission</TableHead><TableHead className="num">Proceeds owed to you</TableHead><TableHead>Stock settlement</TableHead></TableRow></TableHeader>
+            <TableBody>
               {paid.map((b) => {
                 const m = bookingMoney(db, b)
                 const pay = byId(db.payments, b.paymentId)
                 const settled = db.returns.filter((r) => r.bookingId === b.id && r.mode === 'settle' && r.status === 'completed').reduce((a, r) => a + (r.settleAmountPaise ?? 0), 0)
                 return (
-                  <tr key={b.id}>
-                    <td><IdCell k={storeThumb(b.storeId)} title={storeOf(db, b).name} sub={productOf(db, b).name} to={`/app/supplier/trials/${b.id}`} /></td>
-                    <td><span className="mono">{pay?.receiptNo}</span><span className="hint block">Simulated</span></td>
-                    <td className="num">{rupees(m.fee)}</td>
-                    <td className="num">{m.credits ? `− ${rupees(m.credits, true)}` : '—'}</td>
-                    <td className="num">{rupees(m.commission, true)}</td>
-                    <td className="num">{rupees(m.proceedsOwed)}<span className="hint block">{m.sold} packs</span></td>
-                    <td>{settled ? <span className="mono">{rupees(settled)} settled</span> : <span className="muted">None</span>}</td>
-                  </tr>
+                  <TableRow key={b.id}>
+                    <TableCell><IdCell k={storeThumb(b.storeId)} title={storeOf(db, b).name} sub={productOf(db, b).name} to={`/app/supplier/trials/${b.id}`} /></TableCell>
+                    <TableCell><span className="mono">{pay?.receiptNo}</span><span className="hint block">Simulated</span></TableCell>
+                    <TableCell className="num">{rupees(m.fee)}</TableCell>
+                    <TableCell className="num">{m.credits ? `− ${rupees(m.credits, true)}` : '—'}</TableCell>
+                    <TableCell className="num">{rupees(m.commission, true)}</TableCell>
+                    <TableCell className="num">{rupees(m.proceedsOwed)}<span className="hint block">{m.sold} packs</span></TableCell>
+                    <TableCell>{settled ? <span className="mono">{rupees(settled)} settled</span> : <span className="muted">None</span>}</TableCell>
+                  </TableRow>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
       )}
       <p className="hint" style={{ marginTop: 8 }}>All checkout payments here are simulated. No real money moved.</p>
     </>
@@ -435,7 +474,12 @@ function Queries() {
           })}
         </ul>
       )}
-      {q && <Modal title="Query" onClose={() => setOpen(null)} drawer><QueryThread q={q} role="supplier" /><Link className="btn quiet" style={{ marginTop: 16 }} to={`/app/supplier/trials/${q.bookingId}`} onClick={() => setOpen(null)}>Open the trial</Link></Modal>}
+      {q && (
+        <WsSheet title="Query" sub={<>{storeOf(db, byId(db.bookings, q.bookingId)!).name} · <span className="mono">{fmtDate(q.date)}</span></>} onClose={() => setOpen(null)}>
+          <QueryThread q={q} role="supplier" />
+          <Link className="btn quiet" style={{ marginTop: 16 }} to={`/app/supplier/trials/${q.bookingId}`} onClick={() => setOpen(null)}>Open the trial</Link>
+        </WsSheet>
+      )}
     </>
   )
 }

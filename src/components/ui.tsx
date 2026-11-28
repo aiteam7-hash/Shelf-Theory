@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Minus, Plus, X } from 'lucide-react'
+import { CircleAlert, CircleCheck, Minus, Plus, X } from 'lucide-react'
+import { Toaster, toast as sonner } from 'sonner'
 import { useStore } from '../lib/store'
 import type { Booking, PhotoOutcome } from '../lib/types'
 import type { DayState } from '../lib/logic'
@@ -90,16 +91,28 @@ export function Modal({ title, onClose, children, drawer = false, labelId = 'dlg
   )
 }
 
+/** Shows the store's toasts through Sonner. The store keeps its toast(text, tone) API; each toast id is handed to Sonner once, so StrictMode's double effects never duplicate one. */
 export function Toasts() {
   const { toasts } = useStore()
+  const shown = useRef(new Set<number>())
+  useEffect(() => {
+    for (const t of toasts) {
+      if (shown.current.has(t.id)) continue
+      shown.current.add(t.id)
+      ;(t.tone === 'error' ? sonner.error : sonner.success)(t.text, { id: t.id, duration: t.tone === 'error' ? 6000 : 4000 })
+    }
+  }, [toasts])
   return (
-    <div className="toasts" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.tone}`}>
-          {t.text}
-        </div>
-      ))}
-    </div>
+    <Toaster
+      position="bottom-center"
+      gap={8}
+      offset={20}
+      mobileOffset={12}
+      icons={{ success: <CircleCheck size={18} color="#7FC795" aria-hidden />, error: <CircleAlert size={18} color="#F08A7E" aria-hidden /> }}
+      toastOptions={{
+        style: { background: 'var(--ink)', color: '#fff', border: '1px solid var(--ink)', borderRadius: 'var(--radius-sm)', fontFamily: 'var(--sans)', fontSize: 14, fontWeight: 500, boxShadow: '0 10px 30px rgba(0, 0, 0, .28)' },
+      }}
+    />
   )
 }
 

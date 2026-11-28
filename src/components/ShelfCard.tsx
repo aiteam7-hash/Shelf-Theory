@@ -1,8 +1,11 @@
-import { Link } from 'react-router-dom'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import type { Shelf, Store } from '../lib/types'
 import { fmtDate, rupees, today } from '../lib/format'
-import { PHOTOS, photoSet, photoSrc, shelfPhoto, type PhotoKey } from '../lib/photos'
+import { PHOTOS, photoPlaceholder, photoSet, photoSrc, shelfPhoto, type PhotoKey } from '../lib/photos'
+import { navigateWithTransition, shelfPhotoName } from '../lib/viewTransition'
 import '../pages/market.css'
+import './photo.css'
 
 export function locationKind(s: Shelf): string {
   const l = s.location.toLowerCase()
@@ -14,11 +17,27 @@ export function locationKind(s: Shelf): string {
   return 'Shelf'
 }
 
-/** A real photograph in a fixed-ratio frame (the ratio and radius come from the frame's CSS). */
-export function Photo({ k, sizes, eager = false, className = 'mk-photo' }: { k: PhotoKey; sizes: string; eager?: boolean; className?: string }) {
+/**
+ * A real photograph in a fixed-ratio frame (the ratio and radius come from the frame's CSS).
+ * Its ThumbHash shows until the image has loaded; `vtName` is a view-transition-name shared with another page.
+ */
+export function Photo({ k, sizes, eager = false, className = 'mk-photo', vtName }: { k: PhotoKey; sizes: string; eager?: boolean; className?: string; vtName?: string }) {
+  const img = useRef<HTMLImageElement>(null)
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const done = loaded === k
+  // a cached image is complete before React can attach onLoad: show it before the first paint, without a fade
+  useLayoutEffect(() => {
+    if (img.current?.complete && img.current.naturalWidth) setLoaded(k)
+  }, [k])
+  const ph = done ? '' : photoPlaceholder(k)
   return (
-    <div className={className}>
+    <div
+      className={`${className} ph-frame`}
+      style={{ backgroundImage: ph ? `url(${ph})` : undefined, viewTransitionName: vtName }}
+    >
       <img
+        ref={img}
+        className={done ? 'ph-img ph-in' : 'ph-img'}
         src={photoSrc(k, !eager)}
         srcSet={photoSet(k)}
         sizes={sizes}
@@ -26,6 +45,7 @@ export function Photo({ k, sizes, eager = false, className = 'mk-photo' }: { k: 
         loading={eager ? 'eager' : 'lazy'}
         fetchPriority={eager ? 'high' : 'auto'}
         decoding="async"
+        onLoad={() => setLoaded(k)}
       />
     </div>
   )
@@ -37,8 +57,14 @@ export function nextFree(s: Shelf) {
 }
 
 export function ShelfCard({ shelf, store }: { shelf: Shelf; store: Store }) {
+  const navigate = useNavigate()
+  const to = `/shelves/${shelf.id}`
   return (
-    <Link to={`/shelves/${shelf.id}`} className="mk-card">
+    <Link
+      to={to}
+      className="mk-card"
+      onClick={(e) => navigateWithTransition(e, navigate, to, e.currentTarget.querySelector<HTMLElement>('.mk-photo'), shelfPhotoName(shelf.id))}
+    >
       <Photo k={shelfPhoto(shelf.id, shelf.storeId)} sizes="(max-width: 600px) 100vw, (max-width: 1000px) 50vw, 320px" />
       <div className="mk-card-body">
         <h3>{store.name}</h3>

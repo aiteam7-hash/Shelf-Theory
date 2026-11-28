@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import type Lenis from 'lenis'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useStore } from './lib/store'
 import type { Role } from './lib/types'
@@ -28,6 +29,41 @@ const NAV = [
 ]
 const MAIN_ACTION = { to: '/signup?role=supplier', label: 'Start a shelf trial' }
 
+// the public pages' smooth scroller while one runs (never on /app, /login, /signup or under reduced motion)
+let lenis: Lenis | null = null
+
+/** Lenis on the public pages, driven by GSAP's ticker so ScrollTrigger reads the same scroll; loaded after first paint. */
+function useSmoothScroll() {
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let off = false
+    let stop = () => {}
+    Promise.all([import('lenis'), import('gsap'), import('gsap/ScrollTrigger'), import('lenis/dist/lenis.css')])
+      .then(([{ default: Lenis }, { gsap }, { ScrollTrigger }]) => {
+        if (off) return
+        gsap.registerPlugin(ScrollTrigger)
+        // nested scrollers keep their own wheel; the store map takes the wheel itself once it is clicked
+        const l = new Lenis({ allowNestedScroll: true, prevent: (n) => n.classList.contains('sm-map') })
+        const tick = (t: number) => l.raf(t * 1000)
+        l.on('scroll', ScrollTrigger.update)
+        gsap.ticker.add(tick)
+        gsap.ticker.lagSmoothing(0)
+        lenis = l
+        stop = () => {
+          gsap.ticker.remove(tick)
+          gsap.ticker.lagSmoothing(500, 33)
+          l.destroy()
+          if (lenis === l) lenis = null
+        }
+      })
+      .catch(() => {}) // native scrolling stays
+    return () => {
+      off = true
+      stop()
+    }
+  }, [])
+}
+
 /* One opaque bar on every public page; fixed over the landing page's screens, sticky elsewhere. */
 function SiteHeader() {
   const { user } = useStore()
@@ -41,8 +77,10 @@ function SiteHeader() {
   }, [])
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
+    if (open) lenis?.stop()
     return () => {
       document.body.style.overflow = ''
+      lenis?.start()
     }
   }, [open])
   return (
@@ -178,10 +216,28 @@ function SiteFooter() {
 function PublicLayout() {
   const loc = useLocation()
   const kit = loc.pathname === '/' ? 'kit' : 'site'
+  const lastPath = useRef(loc.pathname)
+  useSmoothScroll()
   useEffect(() => {
-    if (loc.hash) return // Landing scrolls to its own anchors
+    if (loc.hash) return // scrolled to its anchor below
     if (!document.startViewTransition) window.scrollTo(0, 0)
   }, [loc.pathname, loc.hash])
+  // header links to /#id arrive through the router, which does not scroll; this runs after the page has rendered
+  useEffect(() => {
+    const jump = lastPath.current !== loc.pathname
+    lastPath.current = loc.pathname
+    if (!loc.hash) return
+    const el = document.getElementById(decodeURIComponent(loc.hash.slice(1)))
+    if (!el) return
+    // the fixed header covers the target's top unless the target's own top padding already clears it
+    const header = document.querySelector('.site-h')?.getBoundingClientRect().height ?? 0
+    const offset = -Math.max(0, header - parseFloat(getComputedStyle(el).paddingTop))
+    if (lenis) {
+      lenis.resize() // the new page's height: Lenis's own observer catches up a frame later and would clamp the scroll
+      lenis.scrollTo(el, { offset, immediate: jump, force: true })
+    }
+    else window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + offset })
+  }, [loc.pathname, loc.hash, loc.key])
   return (
     <>
       <SiteHeader key={`h-${kit}`} />
