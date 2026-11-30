@@ -1,0 +1,75 @@
+// Server-side Gemini calls for src/lib/ai. Runs in the Vercel function (api/ai.ts) and the Vite dev server; the key
+// (GEMINI_API_KEY) never reaches the browser. Without a key every task answers 503 and the client uses its demo results.
+
+export type AiTask = 'detect' | 'understand' | 'write'
+export interface AiResult {
+  status: number
+  body: unknown
+}
+
+const MODEL = () => process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+const MAX_IMAGE = 4_500_000 // base64 chars, about 3.3 MB of JPEG
+const cap = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
+const strings = (v: unknown, n = 20) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, 80)) : [])
+
+const WRITE_KINDS: Record<string, string> = {
+  pitch: 'Write a short, warm pitch (70-110 words) from a food brand to a Bengaluru kirana store owner asking to book their shelf for a trial. Plain English, no hype, no emoji, mention only the facts given.',
+  reasoning: 'Explain in one or two plain sentences why this recommendation follows from the figures given. No hedging words, no emoji.',
+  dispute: 'Summarise this shelf-photo dispute in two or three neutral sentences: what each side says and what the records show. Do not decide it.',
+  insight: 'Rewrite this finding as one clear sentence for a busy founder. Keep every number exactly.',
+  match: 'In one sentence, explain why this shelf suits this brand, using only the reasons given.',
+}
+
+async function gemini(key: string, parts: unknown[], json: boolean): Promise<string> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.4, ...(json && { responseMimeType: 'application/json' }) } }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!res.ok) throw new Error(`gemini ${res.status}`)
+  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
+  if (!text) throw new Error('gemini empty')
+  return text
+}
+
+/** One AI request. Validates the payload (it comes from the browser), calls Gemini, and shapes the answer. */
+export async function runAi(raw: unknown, key = process.env.GEMINI_API_KEY): Promise<AiResult> {
+  if (!key) return { status: 503, body: { error: 'no-key' } }
+  const req = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const p = (req.payload && typeof req.payload === 'object' ? req.payload : {}) as Record<string, unknown>
+  try {
+    if (req.task === 'detect') {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(cap(p.image, MAX_IMAGE + 40))
+      if (!m) return { status: 400, body: { error: 'bad-image' } }
+      const flavours = strings(p.flavours)
+      const prompt = `You check shelf photos from Indian kirana stores. Find every individual retail pack (pouch, box, packet) of ${cap(p.productName, 80) || 'the brand'}${flavours.length ? `, flavours: ${flavours.join(', ')}` : ''}. Return JSON {"packs":[{"label": flavour name or product name, "confidence": 0-1, "box":[x,y,w,h] as fractions of the image, origin top-left]}, "fullPct": 0-100 estimate of how full the shelf section is, "note": one short sentence}. Only packs you can actually see. At most 40 packs.`
+      const out = JSON.parse(await gemini(key, [{ text: prompt }, { inline_data: { mime_type: m[1], data: m[2] } }], true)) as { packs?: unknown[]; fullPct?: number; note?: string }
+      const packs = (Array.isArray(out.packs) ? out.packs : []).slice(0, 40).flatMap((x) => {
+        const o = x as { label?: unknown; confidence?: unknown; box?: unknown }
+        const b = Array.isArray(o.box) ? o.box.map(Number) : []
+        if (b.length !== 4 || b.some((n) => !Number.isFinite(n))) return []
+        const [bx, by, bw, bh] = b.map((n) => Math.min(1, Math.max(0, n)))
+        return [{ label: cap(o.label, 60) || 'Pack', confidence: Math.min(1, Math.max(0, Number(o.confidence) || 0)), box: [bx, by, bw, bh] }]
+      })
+      return { status: 200, body: { packs, fullPct: Math.min(100, Math.max(0, Math.round(Number(out.fullPct) || 0))), note: cap(out.note, 200) } }
+    }
+    if (req.task === 'understand') {
+      const lang = cap(p.lang, 8)
+      const prompt = `A kirana store owner spoke this${lang ? ` (language code ${lang})` : ''} about a shelf trial: "${cap(p.text, 500)}". Products on their shelves: ${strings(p.products).join(', ') || 'unknown'}. Rewrite it as one short English sentence in this style, keeping every number exactly: "I sold 5 packets of banana chips today", "sold 32 in total and have 16 left", "2 packets are damaged", "start a return". Return JSON {"command": "...", "confidence": 0-1}.`
+      const out = JSON.parse(await gemini(key, [{ text: prompt }], true)) as { command?: string; confidence?: number }
+      return { status: 200, body: { command: cap(out.command, 300), confidence: Math.min(1, Math.max(0, Number(out.confidence) || 0)) } }
+    }
+    if (req.task === 'write') {
+      const kind = cap(p.kind, 20)
+      if (!WRITE_KINDS[kind]) return { status: 400, body: { error: 'bad-kind' } }
+      const text = await gemini(key, [{ text: `${WRITE_KINDS[kind]}\n\nFacts:\n${cap(p.facts, 2000)}` }], false)
+      return { status: 200, body: { text: text.trim().slice(0, 1200) } }
+    }
+    return { status: 400, body: { error: 'bad-task' } }
+  } catch (e) {
+    // the client falls back to its demo result on any non-200
+    return { status: 502, body: { error: e instanceof Error ? e.message : 'failed' } }
+  }
+}
