@@ -26,6 +26,7 @@ export function IntroScrub() {
   const video = useRef<HTMLVideoElement>(null)
   const beats = useRef<(HTMLParagraphElement | null)[]>([])
   const bar = useRef<HTMLSpanElement>(null)
+  const cta = useRef<HTMLDivElement>(null)
   const [loaded, setLoaded] = useState(0)
 
   useEffect(() => {
@@ -120,6 +121,13 @@ export function IntroScrub() {
         b.style.transform = `translate3d(0, ${((1 - a) * 14).toFixed(1)}px, 0)`
       })
       if (bar.current) bar.current.style.transform = `scaleX(${cur.toFixed(4)})`
+      // the calls to action arrive with the last beat and only take clicks once they are visible
+      if (cta.current) {
+        const a = beatAlpha(cur, BEATS[BEATS.length - 1].at)
+        cta.current.style.opacity = a.toFixed(3)
+        cta.current.style.transform = `translate3d(0, ${((1 - a) * 14).toFixed(1)}px, 0)`
+        cta.current.style.pointerEvents = a > 0.6 ? 'auto' : 'none'
+      }
       raf = requestAnimationFrame(tick)
     }
     // only run while the section is near the screen
@@ -163,6 +171,10 @@ export function IntroScrub() {
               {b.text}
             </p>
           ))}
+        </div>
+        <div ref={cta} className="intro-ctas" style={{ opacity: 0, pointerEvents: 'none' }}>
+          <Link className="intro-cta" to="/signup?role=supplier">Start a shelf trial</Link>
+          <Link className="intro-cta intro-cta--quiet" to="/shelves">See open shelves</Link>
         </div>
         <p className="intro-hint" aria-hidden="true">Scroll</p>
         <span className="intro-bar" aria-hidden="true">

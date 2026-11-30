@@ -37,10 +37,10 @@ React 19, Vite, Tailwind v4 (utilities only; the hand-written CSS lives in a `le
 
 | Where | Library |
 | --- | --- |
-| Landing hero: the shelf photo develops, then gains depth parallax with the pointer | [vgpu](https://vgpu.sh) (WebGPU), `src/fx/develop.ts`; plain photo without WebGPU or with reduced motion |
+| Landing intro film, scroll-scrubbed | Rendered headless with [vgpu](https://vgpu.sh) by `video/render.mjs` (12 s, 30 fps, 4K master); the site preloads `public/intro/1600/*.webp` frames on desktop and scrubs `public/intro/intro-1080p.mp4` on phones (`src/components/IntroScrub.tsx`) |
 | Booking receipt foil | vgpu, `src/fx/holo.ts`; CSS foil fallback |
-| "How a shelf trial works" pinned scroll story, smooth scrolling on public pages | GSAP + ScrollTrigger, Lenis |
-| Store map on the landing page and `/shelves` | MapLibre GL with OpenFreeMap tiles (OpenStreetMap data, no API key); pins are approximate, per neighbourhood (`src/lib/geo.ts`) |
+| Smooth scrolling on public pages | Lenis (driven by GSAP's ticker) |
+| Store map on `/shelves` | MapLibre GL with OpenFreeMap tiles (OpenStreetMap data, no API key); pins are approximate, per neighbourhood (`src/lib/geo.ts`) |
 | Workspace charts, command palette (Ctrl+K), toasts, rolling figures | Recharts (shadcn chart), cmdk, Sonner, NumberFlow |
 | Photo placeholders, card-to-page photo transition | ThumbHash, the browser's View Transitions API |
 | Arjun's face and lip-sync | Hand-drawn SVG (`src/onboard/Avatar.tsx`) driven by speech word events |
@@ -48,7 +48,7 @@ React 19, Vite, Tailwind v4 (utilities only; the hand-written CSS lives in a `le
 Generated assets (commit the output):
 
 ```powershell
-node scripts/bake-depth.mjs       # public/photos/<key>-depth.webp, one depth map per photo (downloads a small Depth Anything model once)
+node video/render.mjs             # the intro film: 4K master in video/out (not in git); add --png 0,180,359 --w 1280 --h 720 for test stills
 node scripts/bake-thumbhash.mjs   # src/lib/thumbhashes.ts
 ```
 
