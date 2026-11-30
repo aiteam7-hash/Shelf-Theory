@@ -70,6 +70,7 @@ export interface Product {
   qtyAvailable: number
   art: ProductArt
   image?: string
+  description?: string
 }
 
 export type BookingStatus = 'requested' | 'approved' | 'confirmed' | 'active' | 'completed' | 'declined' | 'cancelled'

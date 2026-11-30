@@ -26,7 +26,7 @@ export const aiReady = () =>
     .then((j: { ready?: boolean }) => !!j.ready)
     .catch(() => false))
 
-async function call<T>(task: 'detect' | 'understand' | 'write', payload: object): Promise<T | null> {
+async function call<T>(task: 'detect' | 'understand' | 'write' | 'listing', payload: object): Promise<T | null> {
   if (!(await aiReady())) return null
   try {
     const res = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, payload }), signal: AbortSignal.timeout(25_000) })
@@ -98,6 +98,53 @@ export async function write(kind: WriteKind, facts: string, fallback: string): P
     if (real?.text) return { data: real.text, source: 'gemini' }
     await think()
     return { data: fallback, source: 'demo' }
+  } finally {
+    setThinking(false)
+  }
+}
+
+/* ---------- photo to listing ---------- */
+export interface Listing {
+  name: string
+  category: string
+  packSize: string
+  mrpRs: number
+  packWidthCm: number
+  packHeightCm: number
+  tags: string[]
+  shelfType: string
+}
+const CATS: [RegExp, string, string][] = [
+  [/banana|chips|crisp|wafer/, 'Chips', 'Eye-level snack aisle'],
+  [/namkeen|mixture|bhujia|chana/, 'Namkeen', 'Entrance rack'],
+  [/cookie|biscuit|choco|oat|ragi|millet/, 'Cookies', 'Counter top beside billing'],
+  [/sweet|mithai|ladoo|chikki|jaggery/, 'Sweets', 'Counter top beside billing'],
+  [/tea|coffee|masala|spice/, 'Pantry', 'Middle shelf, staples aisle'],
+]
+/** Demo listing: name and category from the file name, pack size and shape from the image; nothing is read from the pack. */
+export function demoListing(fileName: string, aspect: number): Listing {
+  const words = fileName.replace(/\.[a-z0-9]+$/i, '').replace(/[_\-]+/g, ' ').replace(/\b(img|dsc|photo|image|final|copy|\d+)\b/gi, ' ').trim().toLowerCase()
+  const hit = CATS.find(([re]) => re.test(words))
+  const name = words ? words.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\s+/g, ' ') : 'New product'
+  const tall = aspect < 0.9
+  return {
+    name,
+    category: hit?.[1] ?? 'Snacks',
+    packSize: tall ? '150 g' : '100 g',
+    mrpRs: hit?.[1] === 'Sweets' ? 149 : 99,
+    packWidthCm: tall ? 12 : 15,
+    packHeightCm: tall ? 18 : 11,
+    tags: [...new Set([hit?.[1]?.toLowerCase(), tall ? 'pouch' : 'box', ...words.split(' ').filter((w) => w.length > 3)].filter(Boolean) as string[])].slice(0, 5),
+    shelfType: hit?.[2] ?? 'Eye-level snack aisle',
+  }
+}
+export async function listingFromPhoto(image: string, fileName: string, aspect: number): Promise<Ai<Listing>> {
+  setThinking(true)
+  try {
+    const real = await call<Listing>('listing', { image })
+    if (real?.name) return { data: real, source: 'gemini' }
+    await think(1100, 1700)
+    return { data: demoListing(fileName, aspect), source: 'demo' }
   } finally {
     setThinking(false)
   }

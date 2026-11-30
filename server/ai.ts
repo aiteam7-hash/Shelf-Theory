@@ -1,7 +1,7 @@
 // Server-side Gemini calls for src/lib/ai. Runs in the Vercel function (api/ai.ts) and the Vite dev server; the key
 // (GEMINI_API_KEY) never reaches the browser. Without a key every task answers 503 and the client uses its demo results.
 
-export type AiTask = 'detect' | 'understand' | 'write'
+export type AiTask = 'detect' | 'understand' | 'write' | 'listing'
 export interface AiResult {
   status: number
   body: unknown
@@ -57,6 +57,14 @@ export async function runAi(raw: unknown, key = process.env.GEMINI_API_KEY): Pro
         return [{ label: cap(o.label, 60) || 'Pack', confidence: Math.min(1, Math.max(0, Number(o.confidence) || 0)), box: [bx, by, bw, bh] }]
       })
       return { status: 200, body: { packs, fullPct: Math.min(100, Math.max(0, Math.round(Number(out.fullPct) || 0))), note: cap(out.note, 200) } }
+    }
+    if (req.task === 'listing') {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(cap(p.image, MAX_IMAGE + 40))
+      if (!m) return { status: 400, body: { error: 'bad-image' } }
+      const prompt = 'This is a photo of an Indian packaged food product. Read the pack and return JSON {"name": product name without the brand, "category": short retail category, "packSize": e.g. "100 g", "mrpRs": MRP in rupees as a number if printed else your best estimate, "packWidthCm": front width estimate, "packHeightCm": height estimate, "tags": up to 5 short tags, "shelfType": best kirana shelf position (e.g. "Eye-level snack aisle", "Counter top beside billing")}.'
+      const o = JSON.parse(await gemini(key, [{ text: prompt }, { inline_data: { mime_type: m[1], data: m[2] } }], true)) as Record<string, unknown>
+      const n = (v: unknown, lo: number, hi: number, d: number) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d)
+      return { status: 200, body: { name: cap(o.name, 60), category: cap(o.category, 40), packSize: cap(o.packSize, 20), mrpRs: n(o.mrpRs, 1, 5000, 99), packWidthCm: n(o.packWidthCm, 4, 40, 12), packHeightCm: n(o.packHeightCm, 5, 45, 17), tags: strings(o.tags, 5), shelfType: cap(o.shelfType, 60) } }
     }
     if (req.task === 'understand') {
       const lang = cap(p.lang, 8)
