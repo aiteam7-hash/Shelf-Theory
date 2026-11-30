@@ -19,7 +19,7 @@ export interface Lang {
 export const isEnglish = (l: Lang | null | undefined) => !l || /^en\b/i.test(l.code)
 
 async function gemini(apiKey: string, lang: Lang, src: string[]): Promise<string[]> {
-  const prompt = `Translate each string in "in" into ${lang.name} for the interface of Shelf Theory, a marketplace where food brands book trial shelves in Bengaluru kirana stores. Rules: keep placeholders like {0} {1} exactly; keep brand, store, product and person names, ₹ amounts and units as they are; short, natural, everyday words a shop owner uses; keep the meaning and the length close; keep leading/trailing spaces. Return JSON {"out": [...]} with exactly ${src.length} strings in the same order.\n\n${JSON.stringify({ in: src })}`
+  const prompt = `Translate each string in "in" into ${lang.name} for the interface of Shelf Theory, a marketplace where food brands book trial shelves in Bengaluru kirana stores. Rules: keep placeholders like {0} {1} exactly; keep brand, store, product and person names, ₹ amounts, units, codes and IDs (like SL-4F2A) as they are; translate month and weekday names ("Nov", "Mon") into the language's own short forms; short, natural, everyday words a shop owner uses; keep the meaning and the length close; keep leading/trailing spaces. Return JSON {"out": [...]} with exactly ${src.length} strings in the same order.\n\n${JSON.stringify({ in: src })}`
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Check, MessageCircle, Search, Sparkles, X } from 'lucide-react'
 import { useStore } from '../lib/store'
+import { isEnglish, translateOne } from '../lib/i18n'
 import { aiReady, planTrial, setThinking, useThinking, type TrialPlan } from '../lib/ai'
 import { guideIntent, guideReply, spotlight } from '../lib/ai/guide'
 import { rupees } from '../lib/format'
@@ -333,7 +334,7 @@ const CHIPS = ['Banana chips under ₹5,000', 'Cookies in Indiranagar', 'Cheapes
 const SEEN = 'shelftheory.bubble'
 
 export function AssistantBubble() {
-  const { db } = useStore()
+  const { db, lang } = useStore()
   const nav = useNavigate()
   const loc = useLocation()
   const reduce = useReducedMotion()
@@ -369,6 +370,8 @@ export function AssistantBubble() {
     setBusy(true)
     setThinking(true)
     await sleep(reduce ? 0 : 700)
+    // a question in any language is read in English first, so the guide and the shelf planner understand it
+    if (!isEnglish(lang)) q = await translateOne(q, { code: 'to-en', name: 'English' })
     const asked = guideIntent(q)
     if (asked.length) {
       setThinking(false)

@@ -97,12 +97,14 @@ export function template(text: string): { key: string; nums: string[] } {
 export const fill = (t: string, nums: string[]) => t.replace(/\{(\d+)\}/g, (m, i) => nums[Number(i)] ?? m)
 const worth = (key: string) => /\p{L}{2,}/u.test(key.replace(/\{\d+\}/g, ''))
 
-const SKIP = 'script, style, noscript, code, pre, textarea, input, select, svg, [translate="no"], [data-i18n-skip], .mono, kbd'
-const ATTRS = ['placeholder', 'aria-label', 'title'] as const
+// every word is translated: dates ("17 Nov"), dropdown options, chart labels and image descriptions too. Only what
+// people type (inputs), code, keyboard keys and anything marked translate="no" / data-i18n-skip stays as it is.
+const SKIP = 'script, style, noscript, code, pre, textarea, input, kbd, [translate="no"], [data-i18n-skip], [contenteditable="true"]'
+const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'] as const
 
 /**
  * Translates the page into `l` and keeps it translated as React re-renders (a text node React rewrites in English is
- * translated again). Elements marked translate="no", data-i18n-skip or .mono (numbers, dates, codes) are left alone.
+ * translated again), along with the browser tab's title. Elements marked translate="no" or data-i18n-skip are left alone.
  * Returns a function that puts the English back.
  */
 export function startTranslator(l: Lang, root: HTMLElement = document.body): () => void {
@@ -196,11 +198,34 @@ export function startTranslator(l: Lang, root: HTMLElement = document.body): () 
   })
   walk(root)
   obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] })
+
+  // the tab title lives outside <body>
+  const head = document.querySelector('title')
+  let titleEn = document.title
+  let titleMine = ''
+  const doTitle = () => {
+    if (document.title === titleMine) return
+    titleEn = document.title
+    const { key, nums } = template(titleEn)
+    const apply = () => {
+      const t = m.get(key)
+      if (t === undefined || document.title !== titleEn) return
+      titleMine = fill(t, nums)
+      document.title = titleMine
+    }
+    if (m.has(key)) apply()
+    else if (worth(key)) want(key, apply)
+  }
+  const titleObs = new MutationObserver(doTitle)
+  if (head) titleObs.observe(head, { childList: true, characterData: true, subtree: true })
+  doTitle()
   const prevLang = document.documentElement.lang
   document.documentElement.lang = l.code.startsWith('x-') ? 'und' : l.code
 
   return () => {
     obs.disconnect()
+    titleObs.disconnect()
+    if (document.title === titleMine) document.title = titleEn
     window.clearTimeout(timer)
     for (const [n, v] of original) {
       if (typeof v === 'string') {
