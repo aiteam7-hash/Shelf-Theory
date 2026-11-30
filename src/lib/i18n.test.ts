@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fill, langFromName, template } from './i18n'
+import { fill, isRtl, langFromName, LANGS, template } from './i18n'
 
 describe('i18n', () => {
   it('turns numbers into placeholders so one translation fits every count', () => {
@@ -15,5 +15,10 @@ describe('i18n', () => {
     expect(langFromName('Tulu')?.code).toBe('tcy-IN')
     expect(langFromName('Klingon')).toEqual({ code: 'x-klingon', name: 'Klingon' })
     expect(langFromName('  ')).toBeNull()
+  })
+  it('knows which languages read right to left', () => {
+    expect(isRtl(LANGS.find((l) => l.name === 'Urdu'))).toBe(true)
+    expect(isRtl(langFromName('Arabic'))).toBe(true)
+    expect(isRtl(LANGS.find((l) => l.name === 'Hindi'))).toBe(false)
   })
 })

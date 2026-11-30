@@ -43,6 +43,8 @@ export function langFromName(typed: string): Lang | null {
   return { code: word ? KNOWN[word] : `x-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name }
 }
 export const isEnglish = (l?: Lang | null) => !l || /^en\b/i.test(l.code)
+/** Languages written right to left: the screen is mirrored for them. */
+export const isRtl = (l?: Lang | null) => !!l && (/^(ur|ar|fa|he|ps|sd|ks|ug|yi|dv)\b/i.test(l.code) || /urdu|arabic|persian|farsi|hebrew|pashto|sindhi|kashmiri/i.test(l.name))
 
 /* ---------- translation cache ---------- */
 const memo = new Map<string, Map<string, string>>()

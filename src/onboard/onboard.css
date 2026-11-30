@@ -138,4 +138,5 @@
 @layer legacy {
   .ob-lang { display: grid; gap: 12px; align-content: start; padding: clamp(16px, 4vw, 40px); overflow: auto; }
   .ob-lang h2 { margin: 0; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.3; }
+  .ob-preparing { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
 }

@@ -21,7 +21,8 @@ const AdminApp = lazy(() => import('./workspace/admin'))
 import { cn } from './lib/utils'
 import { HOME } from './lib/auth'
 import { rupees } from './lib/format'
-import { LanguageRoot } from './components/Language'
+import { LanguageDialog, LanguageRoot } from './components/Language'
+import { Languages } from 'lucide-react'
 
 const NAV = [
   { to: '/shelves', label: 'Open shelves', guide: 'shelves' },
@@ -68,9 +69,10 @@ function useSmoothScroll() {
 
 /* One opaque bar on every public page; fixed over the landing page's screens, sticky elsewhere. */
 function SiteHeader() {
-  const { user } = useStore()
+  const { user, lang } = useStore()
   const loc = useLocation()
   const [open, setOpen] = useState(false)
+  const [langOpen, setLangOpen] = useState(false)
   useEffect(() => setOpen(false), [loc.pathname, loc.hash])
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
@@ -106,6 +108,10 @@ function SiteHeader() {
             <AiOrb onClick={() => openAsk()} label="Ask Shelf AI (Ctrl+K)" />
             <kbd aria-hidden="true">{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </span>
+          <button type="button" className="nav__lang" onClick={() => setLangOpen(true)} aria-label={`Language: ${lang?.name ?? 'English'}`} data-guide="language" data-guide-tip="Language here" translate="no">
+            <Languages size={17} aria-hidden />
+            <span>{lang?.native ?? lang?.name ?? 'English'}</span>
+          </button>
           {user ? (
             <>
               <Link to={HOME[user.role]} className="btn btn--primary">Open workspace</Link>
@@ -124,6 +130,7 @@ function SiteHeader() {
           </svg>
         </button>
       </div>
+      {langOpen && <LanguageDialog onClose={() => setLangOpen(false)} />}
     </header>
   )
 }

@@ -10,7 +10,7 @@ import './aiui.css'
 
 /** `text` in the signed-in account's language (translated whole, before it types out); English as it is. */
 export function useInLang(text: string) {
-  const lang = useStore().user?.lang
+  const lang = useStore().lang
   const [out, setOut] = useState(isEnglish(lang) ? text : '')
   useEffect(() => {
     if (isEnglish(lang)) return setOut(text)

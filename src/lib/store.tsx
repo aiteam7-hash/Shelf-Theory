@@ -38,6 +38,8 @@ interface Ctx {
   accounts: Account[]
   signInAs: (account: Account) => void
   setLang: (lang: NonNullable<Account['lang']>) => void
+  /** the language the whole site is shown in: the account's, else the visitor's choice; English when unset */
+  lang: Account['lang']
   /** `admin`: Supabase's profiles row says admin, which outranks the brand or store this browser remembers. */
   signInGoogle: (g: GoogleIdentity, profile: SignupInput | null, admin?: boolean) => GoogleResult
   signOut: () => void
@@ -192,8 +194,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [accounts, run, signInAs],
   )
+  // a visitor who is not signed in can pick a language too; it is kept in this browser
+  const [visitorLang, setVisitorLang] = useState<Account['lang']>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shelftheory.lang.visitor') || 'null') ?? undefined
+    } catch {
+      return undefined
+    }
+  })
   const setLang = useCallback(
     (lang: NonNullable<Account['lang']>) => {
+      try {
+        localStorage.setItem('shelftheory.lang.visitor', JSON.stringify(lang))
+      } catch {}
+      setVisitorLang(lang)
       if (!account) return
       const next = accounts.map((a) => (a.id === account.id ? { ...a, lang } : a))
       setAccounts(next)
@@ -211,8 +225,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [setSession])
 
   const value = useMemo(
-    () => ({ db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut, setLang }),
-    [db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut, setLang],
+    () => ({ db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut, setLang, lang: user?.lang ?? visitorLang }),
+    [db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut, setLang, visitorLang],
   )
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }

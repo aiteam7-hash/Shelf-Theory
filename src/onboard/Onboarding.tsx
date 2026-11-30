@@ -7,9 +7,9 @@ import { downscale } from '../components/ui'
 import { photoSrc } from '../lib/photos'
 import { BRAND, STORE, applyStoreAnswers, brandAbout, brandProduct, matchOption, storeShelf, summary, type Answers, type Ask } from './script'
 import { canListen, canSpeak, hasVoiceFor, listen, speak, stopSpeaking } from './voice'
-import { ENGLISH, isEnglish, translate, type Lang } from '../lib/i18n'
+import { ENGLISH, isEnglish, isRtl, translate, type Lang } from '../lib/i18n'
 import { LanguagePicker, useSetLang } from '../components/Language'
-import { Tour } from './Tour'
+import { STEPS, Tour } from './Tour'
 import { Avatar } from './Avatar'
 import { REPLAY, clearOnboarding, onboardingPending } from './flag'
 import './onboard.css'
@@ -18,6 +18,19 @@ type Role = 'supplier' | 'retailer'
 type Msg = { from: 'agent' | 'you'; text: string; list?: string[]; photo?: string }
 type Mode = 'idle' | 'speaking' | 'listening'
 const AGENT = 'Arjun'
+
+// every word on Arjun's screen, translated in one go when a language is picked, so the whole screen switches at once
+const UI = ['Speaking', 'Listening…', 'Tap to hear me', 'Your turn', 'Voice off', 'Voice on', 'Ready', 'Skip setup', 'Shelf Theory guide', 'Tap to hear Arjun', 'Your browser keeps pages silent until you tap once. Or just type your answers.', 'Take or choose a photo', 'Add it later', 'Or type your answer', 'Done', 'Set it up', 'Start over', 'Setting up…', 'Your answer', 'Answer by voice', 'Stop listening', 'Send', 'Shelf photo', 'I’ll add it later', 'Next', 'Back', 'Finish', 'Skip tour']
+function arjunStrings(script: Ask[], role: Role) {
+  const out = [...UI]
+  for (const q of script) {
+    out.push(q.say)
+    if (q.kind === 'text') out.push(q.placeholder)
+    if (q.kind === 'choice' || q.kind === 'multi') out.push(...q.options)
+  }
+  for (const s of STEPS[role]) out.push(s.title, s.body)
+  return out
+}
 
 /** Mounted by the workspace shell: the voice guide, then the tour, once per new account. */
 export function Onboarding({ accountId, role, name, businessId, business, needsSetup }: { accountId: string; role: Role; name: string; businessId: string; business: string; needsSetup: boolean }) {
@@ -66,12 +79,12 @@ export function Onboarding({ accountId, role, name, businessId, business, needsS
 }
 
 function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Role; name: string; businessId: string; business: string; onDone: (voice: boolean) => void; onSkip: () => void }) {
-  const { run, user } = useStore()
+  const { run, lang } = useStore()
   const setAccountLang = useSetLang()
   const script: Ask[] = role === 'supplier' ? BRAND : STORE
   // the first question is the language; everything after is said, shown and understood in it
   const [chosen, setChosen] = useState(false)
-  const langRef = useRef<Lang>(user?.lang ?? ENGLISH)
+  const langRef = useRef<Lang>(lang ?? ENGLISH)
   const [voiceNote, setVoiceNote] = useState('')
   const first = name.split(' ')[0] || 'there'
   const [started, setStarted] = useState(false)
@@ -244,8 +257,15 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen])
 
+  const [preparing, setPreparing] = useState('')
   const pickLang = async (l: Lang) => {
     langRef.current = l
+    if (!isEnglish(l)) {
+      // fill the cache first: the page translator then swaps every label, chip and button at once, with no English left
+      setPreparing(l.native ?? l.name)
+      await translate(arjunStrings(script, role), l)
+      setPreparing('')
+    }
     setAccountLang(l)
     if (!isEnglish(l) && canSpeak() && !(await hasVoiceFor(l.code))) {
       // no voice for this language in this browser: Arjun writes instead of speaking
@@ -346,7 +366,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
   const status = mode === 'speaking' ? 'Speaking' : mode === 'listening' ? 'Listening…' : blocked ? 'Tap to hear me' : started ? (voice ? 'Your turn' : 'Voice off') : 'Ready'
 
   return (
-    <motion.div className="ob" role="dialog" aria-modal="true" aria-label={`${AGENT}, your Shelf Theory guide`} onPointerDownCapture={(e) => unlock(e.target)} onKeyDownCapture={(e) => unlock(e.target)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+    <motion.div className="ob" dir={isRtl(langRef.current) ? 'rtl' : undefined} role="dialog" aria-modal="true" aria-label={`${AGENT}, your Shelf Theory guide`} onPointerDownCapture={(e) => unlock(e.target)} onKeyDownCapture={(e) => unlock(e.target)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
       <aside className="ob-side" style={{ backgroundImage: `url(${photoSrc(role === 'supplier' ? 'biscuit-aisle' : 'grocery-sacks', true)})` }}>
         <div className="ob-side__shade" />
         <div className="ob-agent">
@@ -381,7 +401,13 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
           <div className="ob-lang">
             <h2 translate="no">Choose your language · अपनी भाषा चुनें · ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ · మీ భాషను ఎంచుకోండి</h2>
             <p className="muted">Arjun will speak, listen and set up your workspace in it. You can change it later from the account menu.</p>
-            <LanguagePicker value={user?.lang} onPick={(l) => void pickLang(l)} />
+            {preparing ? (
+              <p className="ob-preparing" role="status" translate="no">
+                <span className="ai-dots" aria-hidden="true"><i /><i /><i /></span> {preparing}…
+              </p>
+            ) : (
+              <LanguagePicker value={lang} onPick={(l) => void pickLang(l)} />
+            )}
           </div>
         )}
         {chosen && (

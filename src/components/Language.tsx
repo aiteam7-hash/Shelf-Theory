@@ -3,17 +3,23 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Check } from 'lucide-react'
 import { Modal } from './ui'
 import { useStore } from '../lib/store'
-import { ENGLISH, LANGS, isEnglish, langFromName, startTranslator, type Lang } from '../lib/i18n'
+import { ENGLISH, LANGS, isEnglish, isRtl, langFromName, startTranslator, type Lang } from '../lib/i18n'
 import { authHeader } from '../lib/supabase'
 import { cn } from '../lib/utils'
 
 /** Translates the whole page into the signed-in account's language, and keeps doing so as it changes. */
 export function LanguageRoot() {
-  const { user } = useStore()
-  const code = user?.lang?.code
+  const { lang } = useStore()
+  const code = lang?.code
   useEffect(() => {
-    if (!user?.lang || isEnglish(user.lang)) return
-    return startTranslator(user.lang)
+    if (!lang || isEnglish(lang)) return
+    // right-to-left languages read from the right, as they do everywhere else on the web
+    if (isRtl(lang)) document.documentElement.dir = 'rtl'
+    const stop = startTranslator(lang)
+    return () => {
+      stop()
+      document.documentElement.dir = 'ltr'
+    }
     // restart only when the language itself changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code])
@@ -82,7 +88,7 @@ export function LanguagePicker({ value, onPick, autoFocus = false }: { value?: L
 }
 
 export function LanguageDialog({ onClose }: { onClose: () => void }) {
-  const { user } = useStore()
+  const { lang } = useStore()
   const set = useSetLang()
   return (
     <Modal title="Language" onClose={onClose}>
@@ -90,7 +96,7 @@ export function LanguageDialog({ onClose }: { onClose: () => void }) {
         The workspace, Shelf AI, Arjun and your WhatsApp messages switch to this language. Change it any time.
       </p>
       <LanguagePicker
-        value={user?.lang}
+        value={lang}
         onPick={(l) => {
           set(l)
           onClose()

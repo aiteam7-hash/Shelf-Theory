@@ -9,7 +9,7 @@ type Step = { at?: string; title: string; body: string }
 
 const link = (to: string) => `.ws-link[href="${to}"]`
 
-const STEPS: Record<'supplier' | 'retailer', Step[]> = {
+export const STEPS: Record<'supplier' | 'retailer', Step[]> = {
   supplier: [
     { title: 'Your brand dashboard', body: 'This is where you run every shelf trial. A quick look at each part, then it is yours.' },
     { at: link('/app/supplier/overview'), title: 'Overview', body: 'Active trials, packs sold and anything that needs you today, like a shelf photo to review.' },
@@ -58,7 +58,7 @@ export function Tour({ role, voice, onDone }: { role: 'supplier' | 'retailer'; v
   }, [s.at])
 
   // the card's text is translated on the page; the spoken line is translated here, in the account's language
-  const lang = useStore().user?.lang
+  const lang = useStore().lang
   useEffect(() => {
     if (!voice) return
     let off = false

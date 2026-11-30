@@ -81,6 +81,8 @@
   .acct-btn { display: grid; width: 42px; height: 42px; border-radius: 999px; border: 0; padding: 0; background: transparent; cursor: pointer; }
   .avatar { display: grid; place-items: center; width: 40px; height: 40px; margin: 1px; border-radius: 999px; background: var(--oxblood); color: #fff; font: 600 13px/1 var(--sans); letter-spacing: .04em; box-shadow: 0 0 0 2px var(--ivory), 0 0 0 3px var(--brass); }
   .acct-menu { position: absolute; right: 0; top: calc(100% + 10px); width: 270px; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 24px 60px -24px rgba(36, 31, 27, .5); padding: 6px; z-index: 90; transform-origin: top right; }
+  .site-h .nav__lang { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; background: transparent; border: 1px solid var(--rule); border-radius: var(--radius-sm); color: inherit; font: 500 14px/1 var(--sans); cursor: pointer; }
+  .site-h .nav__lang:hover { border-color: var(--ink); }
   .acct-menu .acct-lang { margin-left: auto; color: var(--muted); font-size: 13px; }
   /* language picker (components/Language.tsx) */
   .lang-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
