@@ -1,13 +1,14 @@
 // Server-side Gemini calls for src/lib/ai. Runs in the Vercel function (api/ai.ts) and the Vite dev server; the key
 // (GEMINI_API_KEY) never reaches the browser. Without a key every task answers 503 and the client uses its demo results.
 
+import { generate } from './gemini.js'
+
 export type AiTask = 'detect' | 'understand' | 'write' | 'listing' | 'translate'
 export interface AiResult {
   status: number
   body: unknown
 }
 
-const MODEL = () => process.env.GEMINI_MODEL || 'gemini-2.5-flash'
 const MAX_IMAGE = 4_500_000 // base64 chars, about 3.3 MB of JPEG
 const cap = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 const strings = (v: unknown, n = 20) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, 80)) : [])
@@ -24,19 +25,7 @@ const WRITE_KINDS: Record<string, string> = {
   chat: 'You are Shelf AI, the assistant inside a Shelf Theory workspace (a marketplace where food brands book trial shelves in Bengaluru kirana stores, with a verified shelf photo every evening). Answer the question in the facts in 1-3 short, plain sentences, using only the facts given; keep every number exactly. If the facts do not hold the answer, say so and name the workspace page to look at. Answer in the language named in the facts. No emoji, no markdown.',
 }
 
-async function gemini(key: string, parts: unknown[], json: boolean): Promise<string> {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.4, ...(json && { responseMimeType: 'application/json' }) } }),
-    signal: AbortSignal.timeout(20_000),
-  })
-  if (!res.ok) throw new Error(`gemini ${res.status}`)
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
-  if (!text) throw new Error('gemini empty')
-  return text
-}
+const gemini = (key: string, parts: unknown[], json: boolean) => generate(key, parts, { json })
 
 export interface PhotoVerdict {
   genuine: boolean
