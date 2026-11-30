@@ -389,3 +389,71 @@
     .lp-tile[data-on] .lp-tile__pic { animation: none; }
   }
 }
+
+/* ================= hero v3: drifting depth photo, live listing cards floating over it ================= */
+@layer legacy {
+  .lp-hero { --px: 0; --py: 0; }
+  .lp-hero__media { position: absolute; inset: 0; z-index: -2; overflow: hidden; transform-origin: 50% 60%; will-change: transform; }
+  .lp-hero .lp-hero__media .lp-hero__stage { z-index: 0; }
+  /* deepens as the hero scrolls away (GSAP takes it to 1) */
+  .lp-hero__shade { position: absolute; inset: 0; z-index: -1; background: #14110E; opacity: 0; pointer-events: none; }
+
+  /* no WebGPU (phones, Safari) or no depth map: the plain photograph still moves, a slow push and pan */
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-hero .lp-hero__stage[data-develop='still'] > img { animation: lp-kenburns 26s ease-in-out 2 alternate both; }
+  }
+  @keyframes lp-kenburns {
+    from { transform: scale(1.04) translate3d(0, 0, 0); }
+    to { transform: scale(1.14) translate3d(-2.5%, -1.5%, 0); }
+  }
+
+  /* the live line above the headline */
+  .lp-hero__now { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 7px 14px 7px 12px; border-radius: 999px; background: rgba(20, 17, 14, .55); border: 1px solid rgba(255, 255, 255, .18); color: #fff; font: 500 14px/1 var(--sans); }
+  .lp-hero__now i, .lp-hcard__live i { position: relative; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #3FB97A; }
+  .lp-hero__now i::after, .lp-hcard__live i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #3FB97A; opacity: 0; animation: lp-ping 2s ease-out 12; }
+  @keyframes lp-ping { from { opacity: .8; transform: scale(.5); } to { opacity: 0; transform: scale(1.6); } }
+  .lp-hero .lp-mask + .lp-mask { margin-top: -.02em; }
+
+  /* floating cards: three nested layers so entrance (Motion), lean (pointer) and float (CSS) never fight over transform */
+  .lp-hcards { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+  .lp-hcard { position: absolute; width: clamp(250px, 21vw, 320px); }
+  .lp-hcard--0 { top: 15%; right: 5%; }
+  .lp-hcard--1 { top: 29%; right: 31%; width: clamp(230px, 18vw, 280px); }
+  .lp-hcard--2 { top: 47%; right: 11%; width: clamp(220px, 17vw, 260px); }
+  .lp-hcard__lean { transform: translate3d(calc(var(--px) * var(--d) * -46px), calc(var(--py) * var(--d) * -30px), 0); transition: transform 600ms cubic-bezier(.22, 1, .36, 1); }
+  .lp-hcard__in { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 14px; background: var(--paper); color: var(--ink); text-decoration: none;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .12), 0 24px 48px -18px rgba(0, 0, 0, .55); animation: lp-float 7s ease-in-out 6; transition: box-shadow 200ms ease-out; }
+  /* the float pauses while the visitor is reaching for a card */
+  .lp-hcards:hover .lp-hcard__in, .lp-hcard__in:focus-visible { animation-play-state: paused; }
+  .lp-hcard__in:hover { box-shadow: 0 2px 4px rgba(0, 0, 0, .14), 0 30px 60px -18px rgba(0, 0, 0, .65); }
+  .lp-hcard__in:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  @keyframes lp-float { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -10px, 0); } }
+  .lp-hcard__in img { width: 64px; height: 64px; flex: none; border-radius: 10px; object-fit: cover; }
+  .lp-hcard__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .lp-hcard__body b { font: 500 15px/1.25 var(--display); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lp-hcard__live { display: inline-flex; align-items: center; gap: 7px; font: 500 11.5px/1 var(--sans); color: #237A50; margin-bottom: 3px; }
+  .lp-hcard__live i { width: 6px; height: 6px; }
+  .lp-hcard__meta { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lp-hcard__price { font-size: 13px; color: var(--ink); }
+  .lp-hcard__price .lp-num { font-weight: 500; color: var(--oxblood); }
+
+  /* shorter screens: the third card would reach the lead text */
+  @media (max-height: 760px) { .lp-hcard--2 { display: none; } }
+  /* landscape phones and short laptops: the words fill the screen, so the cards would sit under the white headline */
+  @media (max-height: 600px) { .lp-hcards { display: none; } }
+  @media (max-width: 1023px) {
+    .lp-hcard--0 { top: 12%; right: 4%; }
+    .lp-hcard--1 { top: 26%; right: auto; left: 4%; }
+    .lp-hcard--2 { display: none; }
+  }
+  @media (max-width: 639px) {
+    .lp-hcard { width: min(280px, calc(100% - 32px)); }
+    .lp-hcard--0 { top: calc(var(--site-h, 64px) + 20px); right: 16px; }
+    .lp-hcard--1 { display: none; }
+    .lp-hero__now { font-size: 13px; margin-bottom: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lp-hcard__in, .lp-hero__now i::after, .lp-hcard__live i::after { animation: none; }
+    .lp-hcard__lean { transform: none; transition: none; }
+  }
+}

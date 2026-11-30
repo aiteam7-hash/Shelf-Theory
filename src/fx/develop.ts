@@ -8,7 +8,7 @@ import { effect, frameLoop, init, sampler, surface, texture, type FrameLoopHandl
 // shortcut: the shader is prepared at runtime (prepareShader bundles the WGSL parser into this lazy chunk), since
 // vite.config.ts has no wgslVitePlugin; move WGSL into develop.wgsl once the plugin is back.
 import { prepareShader } from '@vgpu/wgsl/prepare'
-import { MAX_SHIFT, OVERSCAN, pointerTarget, springStep, tiltMoved, tiltTarget, type Spring } from './depth-math'
+import { DRIFT_FOR_MS, DRIFT_IDLE_MS, MAX_SHIFT, OVERSCAN, driftAim, pointerTarget, springStep, tiltMoved, tiltTarget, type Spring } from './depth-math'
 
 const WGSL = /* wgsl */ `
 struct Params { view: vec2f, img: vec2f, focus: vec2f, shift: vec2f, t: f32, zoom: f32 }
@@ -37,14 +37,19 @@ struct Params { view: vec2f, img: vec2f, focus: vec2f, shift: vec2f, t: f32, zoo
 
   // focus pull: a 12-tap disc whose radius closes to nothing
   let rad = vec2f((1.0 - dv) * 20.0) / drawn;
-  var acc = vec3f(0.0);
-  for (var i = 0; i < 12; i++) {
-    let fi = f32(i);
-    let a = fi * 2.39996;
-    let r = sqrt((fi + 0.5) / 12.0);
-    acc += textureSampleLevel(photo, samp, base + vec2f(cos(a), sin(a)) * r * rad, 0.0).rgb;
+  var c = vec3f(0.0);
+  if (params.t >= 1.0) {
+    // developed: one tap, not twelve on the same texel (the depth view keeps drawing this frame)
+    c = textureSampleLevel(photo, samp, base, 0.0).rgb;
+  } else {
+    for (var i = 0; i < 12; i++) {
+      let fi = f32(i);
+      let a = fi * 2.39996;
+      let r = sqrt((fi + 0.5) / 12.0);
+      c += textureSampleLevel(photo, samp, base + vec2f(cos(a), sin(a)) * r * rad, 0.0).rgb;
+    }
+    c = c / 12.0;
   }
-  var c = acc / 12.0;
 
   // exposure and colour come up with the focus; at dv = 1 this is the photograph exactly
   let grey = vec3f(dot(c, vec3f(0.299, 0.587, 0.114)));
@@ -56,6 +61,8 @@ struct Params { view: vec2f, img: vec2f, focus: vec2f, shift: vec2f, t: f32, zoo
 
 /** How quickly the view follows the pointer (critically damped, rad/s): about 0.45 s to settle. */
 const FOLLOW = 9
+// the drift is already smooth; a softer spring keeps it from ever looking mechanical
+const DRIFT_FOLLOW = 2.2
 
 export interface Develop {
   /** Draw while the hero is on screen, stop drawing while it is not. */
@@ -104,7 +111,7 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
       dbmp.close()
     } else q.writeTexture({ texture: dtex.gpu }, new Uint8Array([0, 0, 0, 255]), { bytesPerRow: 4 }, [1, 1])
 
-    const target = surface(gpu, canvas, { dpr: [1, 2], alphaMode: 'opaque' })
+    const target = surface(gpu, canvas, { dpr: [1, 1.5], alphaMode: 'opaque' })
     const sx: Spring = { x: 0, v: 0 }
     const sy: Spring = { x: 0, v: 0 }
     const params = (t: number) => {
@@ -128,6 +135,12 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
     let rest = false
     let last = performance.now()
     const aim: [number, number] = [0, 0]
+    // the last pointer or tilt input; until there is one (and a while after the last) the view drifts by itself
+    let lastInput = -Infinity
+    let idleTimer = 0
+    // the drift is bounded: it looks around for DRIFT_FOR_MS after the develop or the last input, then settles and rests
+    let driftUntil = Infinity
+    let lastDraw = 0
     const tick = () => {
       rest = false
       last = performance.now()
@@ -141,12 +154,19 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
           return
         }
         const now = performance.now()
+        const idle = now - lastInput > DRIFT_IDLE_MS
+        const drift = developed && idle && now < driftUntil
+        // a slow sine reads the same at 30 fps: half the full-screen passes while drifting
+        if (drift && now - lastDraw < 33) return
+        lastDraw = now
         const dt = Math.min(0.1, (now - last) / 1000)
         last = now
         let settled = true
+        if (developed && idle) [aim[0], aim[1]] = drift ? driftAim(now / 1000) : [0, 0]
         if (developed) {
-          const a = springStep(sx, aim[0], FOLLOW, dt)
-          const b = springStep(sy, aim[1], FOLLOW, dt)
+          const w = idle ? DRIFT_FOLLOW : FOLLOW
+          const a = springStep(sx, aim[0], w, dt)
+          const b = springStep(sy, aim[1], w, dt)
           settled = a && b
         }
         const t = developed ? 1 : Math.min(1, Math.max(0, opts.progress() ?? 0))
@@ -157,7 +177,8 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
           requestAnimationFrame(opts.onFirstFrame)
         }
         if (t >= 1) {
-          if (developed && settled) rest = true
+          if (developed && settled && !drift) rest = true
+          if (!developed) driftUntil = now + DRIFT_FOR_MS
           developed = true
         }
       })
@@ -165,16 +186,27 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
     const wake = () => {
       if (active && !loop && hasDepth && developed) loop = tick()
     }
+    // input resets the idle clock; once it runs out the loop wakes again to drift
+    const touched = () => {
+      lastInput = performance.now()
+      driftUntil = lastInput + DRIFT_IDLE_MS + DRIFT_FOR_MS
+      window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(wake, DRIFT_IDLE_MS + 50)
+    }
 
     // the pointer leads on desktop; phones use tilt where the browser gives it without asking (not iOS)
     const box = canvas.parentElement ?? canvas
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
       ;[aim[0], aim[1]] = pointerTarget(e.clientX, e.clientY, box.getBoundingClientRect())
+      touched()
       wake()
     }
     const centre = () => {
       aim[0] = aim[1] = 0
+      // pointer gone: go back to drifting straight away, for another bounded spell
+      lastInput = -Infinity
+      driftUntil = performance.now() + DRIFT_FOR_MS
       wake()
     }
     const onLeave = (e: PointerEvent) => !e.relatedTarget && centre()
@@ -187,6 +219,7 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
       // sensor jitter alone would keep the spring from ever settling, so the full-screen pass would never rest
       if (!tiltMoved(aim, next)) return
       ;[aim[0], aim[1]] = next
+      touched()
       wake()
     }
     const DOE = (window as { DeviceOrientationEvent?: { requestPermission?: unknown } }).DeviceOrientationEvent
@@ -212,6 +245,7 @@ export async function startDevelop(canvas: HTMLCanvasElement, img: HTMLImageElem
         }
       },
       dispose() {
+        window.clearTimeout(idleTimer)
         window.removeEventListener('pointermove', onMove)
         document.documentElement.removeEventListener('pointerout', onLeave)
         window.removeEventListener('blur', centre)

@@ -1,9 +1,9 @@
 // Pure math for the hero's depth parallax: where the pointer (or the phone's tilt) points, and how the view eases there.
 
 /** Largest parallax shift of the nearest pixel, as a fraction of the canvas width (each way). */
-export const MAX_SHIFT = 0.012
+export const MAX_SHIFT = 0.024
 /** Canvas zoom while the depth view is on, so a shifted edge never shows past the photograph. */
-export const OVERSCAN = 1.03
+export const OVERSCAN = 1.06
 /** Tilt, in degrees, that reaches the edge of the parallax range. */
 const TILT_RANGE = 25
 
@@ -47,4 +47,14 @@ export function springStep(s: Spring, target: number, omega: number, dt: number)
     return true
   }
   return false
+}
+
+/** No pointer or tilt for this long and the view drifts by itself, so the depth reads on every device. */
+export const DRIFT_IDLE_MS = 2500
+/** How long the view drifts before it settles and the GPU rests (WCAG 2.2.2: motion that starts by itself stops by itself). */
+export const DRIFT_FOR_MS = 20000
+
+/** A slow, never-repeating look-around (two incommensurate sines) at time `t` seconds, inside the -0.5..0.5 aim range. */
+export function driftAim(t: number): [number, number] {
+  return [0.42 * Math.sin(t * 0.33), 0.26 * Math.sin(t * 0.21 + 1.3)]
 }

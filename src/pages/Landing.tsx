@@ -7,7 +7,7 @@
   sections: hero · #shelves · #fit · #trial · #map · #stores · #pricing · footer.closing (App.tsx)
   Anchor links (/#trial) are scrolled by PublicLayout in App.tsx, through Lenis when it runs.
 */
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { useStore } from '../lib/store'
@@ -15,7 +15,7 @@ import { HOME } from '../lib/auth'
 import { MAX_VISIBLE, bookingMoney, bookingPhase, byId, evidenceLabel, maxFronts, perDayCredit, stockSummary } from '../lib/logic'
 import { dateRange, fmtDate, fmtDay, rupees, today } from '../lib/format'
 import { PHOTOS, photoSet, photoSrc, shelfPhoto, type PhotoKey } from '../lib/photos'
-import type { Booking, DB, Product, Shelf } from '../lib/types'
+import type { Booking, DB, Product, Shelf, Store } from '../lib/types'
 import { Planogram } from '../components/Planogram'
 import { PhotoView, ProductPack } from '../art/art'
 import { HeroPhoto } from '../fx/HeroPhoto'
@@ -50,7 +50,7 @@ export default function Landing() {
 
   return (
     <>
-      <Hero minDays={Math.min(...days)} maxDays={Math.max(...days)} />
+      <Hero db={db} open={open} minDays={Math.min(...days)} maxDays={Math.max(...days)} />
       <Shelves db={db} shelves={cards} total={open.length} />
       {fitShelf && <Fit db={db} shelf={fitShelf} />}
       <Trial db={db} />
@@ -78,10 +78,28 @@ function pickCards(open: Shelf[], fit?: Shelf): Shelf[] {
   return out
 }
 
-/* ---------- hero: the words enter while the shelf photograph develops ---------- */
-function Hero({ minDays, maxDays }: { minDays: number; maxDays: number }) {
+/* ---------- hero: the shelf photograph develops, drifts in depth, and live listings float over it ---------- */
+// how far each floating card sits in front of the photo: nearer cards move more with the pointer and on scroll
+const CARD_DEPTH = [1, 0.62, 0.38]
+
+/** Up to three open shelves from different stores for the hero's floating cards, cheapest first, never the hero's own photo. */
+function heroCards(db: DB, open: Shelf[]) {
+  const stores = new Set<string>()
+  const out: { shelf: Shelf; store: Store }[] = []
+  for (const shelf of [...open].sort((a, b) => a.feePaise - b.feePaise)) {
+    const store = byId(db.stores, shelf.storeId)
+    if (!store || stores.has(store.id) || shelfPhoto(shelf.id, shelf.storeId) === HERO_PHOTO) continue
+    stores.add(store.id)
+    out.push({ shelf, store })
+    if (out.length === 3) break
+  }
+  return out
+}
+
+function Hero({ db, open, minDays, maxDays }: { db: DB; open: Shelf[]; minDays: number; maxDays: number }) {
   const { user } = useStore()
   const reduce = useReducedMotion()
+  const root = useRef<HTMLElement>(null)
   const [start, setStart] = useState<number | null>(null)
   const go = useCallback(() => setStart((t) => t ?? performance.now()), [])
   // the words wait for the first developed frame, 300 ms at most
@@ -91,42 +109,148 @@ function Hero({ minDays, maxDays }: { minDays: number; maxDays: number }) {
   }, [go, reduce])
   const on = start !== null
   const up = (i: number) => ({
-    initial: reduce ? (false as const) : { opacity: 0, y: 12 },
+    initial: reduce ? (false as const) : { opacity: 0, y: 14 },
     animate: on ? { opacity: 1, y: 0 } : undefined,
-    transition: { duration: 0.52, ease: EASE, delay: 0.36 + i * 0.06 },
+    transition: { duration: 0.6, ease: EASE, delay: 0.42 + i * 0.07 },
   })
   const range = minDays === maxDays ? `${minDays}` : `${minDays} to ${maxDays}`
+  const cards = useMemo(() => heroCards(db, open), [db, open])
+  const areas = new Set(open.map((s) => byId(db.stores, s.storeId)?.neighbourhood).filter(Boolean)).size
+
+  // the cards lean with a fine pointer (phones get the slow float only); one CSS variable pair, written once per frame
+  useEffect(() => {
+    const el = root.current
+    if (!el || reduce || !matchMedia('(hover: hover) and (pointer: fine)').matches) return
+    let raf = 0
+    let x = 0
+    let y = 0
+    const move = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect()
+      x = (e.clientX - r.left) / r.width - 0.5
+      y = (e.clientY - r.top) / r.height - 0.5
+      if (!raf)
+        raf = requestAnimationFrame(() => {
+          raf = 0
+          el.style.setProperty('--px', x.toFixed(3))
+          el.style.setProperty('--py', y.toFixed(3))
+        })
+    }
+    const leave = () => {
+      el.style.setProperty('--px', '0')
+      el.style.setProperty('--py', '0')
+    }
+    el.addEventListener('pointermove', move, { passive: true })
+    el.addEventListener('pointerleave', leave)
+    return () => {
+      cancelAnimationFrame(raf)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerleave', leave)
+    }
+  }, [reduce])
+
+  // scrolling away: the photo pushes in, the words lift off, the cards drift up at their own depths
+  useEffect(() => {
+    const el = root.current
+    if (!el || reduce) return
+    let ctx: { revert(): void } | null = null
+    let dead = false
+    Promise.all([import('gsap'), import('gsap/ScrollTrigger')])
+      .then(([{ gsap }, { ScrollTrigger }]) => {
+        if (dead) return
+        gsap.registerPlugin(ScrollTrigger)
+        ctx = gsap.context(() => {
+          const tl = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: el, start: 'top top', end: 'bottom top', scrub: 0.6 } })
+          tl.to('.lp-hero__media', { scale: 1.16, yPercent: 12 }, 0)
+            .to('.lp-hero__shade', { opacity: 1 }, 0)
+            .to('.lp-hero__words', { yPercent: -28, opacity: 0 }, 0)
+          el.querySelectorAll<HTMLElement>('.lp-hcard__scroll').forEach((c, i) => tl.to(c, { y: -260 * CARD_DEPTH[i], opacity: 0 }, 0))
+        }, el)
+      })
+      .catch(() => {})
+    return () => {
+      dead = true
+      ctx?.revert()
+    }
+  }, [reduce])
 
   return (
-    <section className="lp-hero" data-enter aria-labelledby="hero-h">
+    <section className="lp-hero" ref={root} data-enter aria-labelledby="hero-h">
       {/* the photograph is the whole first screen; the words sit on its shaded floor */}
-      <HeroPhoto className="lp-hero__stage" photo={HERO_PHOTO} focus={[0.5, 0.55]} start={start} onReady={go} />
-      <div className="wrap">
+      <div className="lp-hero__media">
+        <HeroPhoto className="lp-hero__stage" photo={HERO_PHOTO} focus={[0.5, 0.55]} start={start} onReady={go} />
+      </div>
+      <div className="lp-hero__shade" aria-hidden="true" />
+
+      {cards.length > 0 && (
+        <ul className="lp-hcards" aria-label="Shelves taking trials now" role="list">
+          {cards.map(({ shelf, store }, i) => {
+            const k = shelfPhoto(shelf.id, shelf.storeId)
+            return (
+              <li key={shelf.id} className={`lp-hcard lp-hcard--${i}`} style={{ '--d': CARD_DEPTH[i] } as CSSProperties}>
+                <div className="lp-hcard__scroll">
+                  <motion.div
+                    className="lp-hcard__enter"
+                    initial={reduce ? false : { opacity: 0, y: 28, scale: 0.94 }}
+                    animate={on ? { opacity: 1, y: 0, scale: 1 } : undefined}
+                    transition={{ duration: 0.8, ease: EASE, delay: 0.85 + i * 0.16 }}
+                  >
+                    <div className="lp-hcard__lean">
+                      <Link className="lp-hcard__in" to={`/shelves/${shelf.id}`} style={{ animationDelay: `${-i * 2.1}s` }}>
+                        <img src={photoSrc(k, true)} alt="" width={64} height={64} loading="eager" decoding="async" />
+                        <span className="lp-hcard__body">
+                          <span className="lp-hcard__live">
+                            <i aria-hidden="true" /> Taking trials
+                          </span>
+                          <b>{store.name}</b>
+                          <span className="lp-hcard__meta">
+                            {store.neighbourhood} · {shelf.widthCm} cm
+                          </span>
+                          <span className="lp-hcard__price">
+                            <span className="lp-num">{rupees(shelf.feePaise)}</span> · {shelf.durationDays} days
+                          </span>
+                        </span>
+                      </Link>
+                    </div>
+                  </motion.div>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <div className="wrap lp-hero__words">
         <div className="hero-text">
-        <div className="lp-hero__head">
-          <h1 id="hero-h" className="lp-h1">
-            <span className="lp-mask">
-              <motion.span className="lp-rise" initial={reduce ? false : { y: '108%' }} animate={on ? { y: '0%' } : undefined} transition={{ duration: 0.7, ease: EASE }}>
-                Kirana shelf trials for food brands
-              </motion.span>
-            </span>
-          </h1>
-          <motion.p className="lp-hero__lead" {...up(0)}>
-            Book {range} days on a measured shelf in a Bengaluru kirana. The store sends a shelf photo every day, records each sale and returns unsold packs.
+          <motion.p className="lp-hero__now" {...up(-4)}>
+            <i aria-hidden="true" />
+            {open.length} shelves open in {areas} Bengaluru neighbourhoods
           </motion.p>
-          <div className="lp-hero__actions">
-            <motion.span {...up(1)}>
-              {user ? (
-                <Link className="lp-btn lp-btn--primary" to={HOME[user.role]}>Open workspace</Link>
-              ) : (
-                <Link className="lp-btn lp-btn--primary" to="/signup?role=supplier">Start a shelf trial</Link>
-              )}
-            </motion.span>
-            <motion.span {...up(2)}>
-              <Link className="lp-btn lp-btn--quiet" to="/shelves">See open shelves</Link>
-            </motion.span>
+          <div className="lp-hero__head">
+            <h1 id="hero-h" className="lp-h1">
+              {['Kirana shelf trials', 'for food brands'].map((line, i) => (
+                <span key={line} className="lp-mask">
+                  <motion.span className="lp-rise" initial={reduce ? false : { y: '110%' }} animate={on ? { y: '0%' } : undefined} transition={{ duration: 0.9, ease: EASE, delay: 0.08 + i * 0.12 }}>
+                    {line}
+                  </motion.span>
+                </span>
+              ))}
+            </h1>
+            <motion.p className="lp-hero__lead" {...up(0)}>
+              Book {range} days on a measured shelf in a Bengaluru kirana. The store sends a shelf photo every day, records each sale and returns unsold packs.
+            </motion.p>
+            <div className="lp-hero__actions">
+              <motion.span {...up(1)}>
+                {user ? (
+                  <Link className="lp-btn lp-btn--primary" to={HOME[user.role]}>Open workspace</Link>
+                ) : (
+                  <Link className="lp-btn lp-btn--primary" to="/signup?role=supplier">Start a shelf trial</Link>
+                )}
+              </motion.span>
+              <motion.span {...up(2)}>
+                <Link className="lp-btn lp-btn--quiet" to="/shelves">See open shelves</Link>
+              </motion.span>
+            </div>
           </div>
-        </div>
         </div>
       </div>
     </section>

@@ -37,3 +37,18 @@ describe('depth parallax math', () => {
     }
   })
 })
+
+import { driftAim, OVERSCAN as OS, MAX_SHIFT as MS } from './depth-math'
+describe('idle drift', () => {
+  it('stays inside the aim range and keeps moving', () => {
+    const seen = new Set<string>()
+    for (let t = 0; t < 120; t += 0.5) {
+      const [x, y] = driftAim(t)
+      expect(Math.abs(x)).toBeLessThanOrEqual(0.5)
+      expect(Math.abs(y)).toBeLessThanOrEqual(0.5)
+      seen.add(`${x.toFixed(2)},${y.toFixed(2)}`)
+    }
+    expect(seen.size).toBeGreaterThan(150)
+  })
+  it('the overscan always covers the largest shift', () => expect((OS - 1) / 2).toBeGreaterThan(MS))
+})
