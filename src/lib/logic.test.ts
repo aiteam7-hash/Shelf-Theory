@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { buildSeed } from './seed'
 import { today } from './format'
-import { bookingMoney, creditedPaise, maxFronts, parseAssistant, perDayCredit, stockSummary, dayInfos, openReturnFor } from './logic'
-import { confirmReturn, openQuery, payBooking, recordSale, requestBooking, requestReturn, resolveQuery, respondRequest, addPhoto } from './actions'
+import { bookingMoney, creditedPaise, maxFronts, parseAssistant, perDayCredit, stockSummary, dayInfos, openReturnFor, penaltyDays, returnBlocked, returnOpensOn } from './logic'
+import { ackReturn, confirmReturn, disputeReturn, openQuery, payBooking, recordSale, requestBooking, requestReturn, resolveQuery, respondRequest, addPhoto } from './actions'
 
 const fresh = () => buildSeed()
+/** Every past day of the trial gets a verified photo, so the store owes no penalty days. */
+const allVerified = (db: ReturnType<typeof buildSeed>, id: string) => {
+  const b = db.bookings.find((x) => x.id === id)!
+  for (const d of dayInfos(db, b)) if (d.date < today() && d.state !== 'verified') db.photos.push({ id: 'ph-' + d.date, bookingId: id, productId: b.productId, date: d.date, ts: d.date + 'T19:00:00', hash: 'h' + d.date, assessment: { outcome: 'visible', reason: 'test', origin: 'checks' } })
+  return db
+}
 
 describe('capacity', () => {
   it('fits five 12 cm packs across 60 cm', () => expect(maxFronts(60, 12)).toBe(5))
@@ -73,7 +79,7 @@ describe('stock', () => {
     expect(recordSale(db, 'b2', 1).ok).toBe(false)
   })
   it('returned units cannot be sold', () => {
-    const db = fresh()
+    const db = allVerified(fresh(), 'b2')
     expect(requestReturn(db, { bookingId: 'b2', qty: 20, by: 'retailer' }).ok).toBe(true)
     expect(recordSale(db, 'b2', 1).ok).toBe(false)
     const r = openReturnFor(db, 'b2')!
@@ -84,10 +90,40 @@ describe('stock', () => {
   })
 })
 
+describe('penalty days and returns', () => {
+  it('adds a day for every past day without a verified photo and blocks the store return until then', () => {
+    const db = fresh()
+    const b = db.bookings.find((x) => x.id === 'b2')!
+    const missed = penaltyDays(db, b).length
+    expect(missed).toBeGreaterThan(0)
+    expect(returnOpensOn(db, b) > b.endDate).toBe(true)
+    const r = requestReturn(db, { bookingId: 'b2', qty: 1, by: 'retailer' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/no verified shelf photo/)
+    expect(parseAssistant(db, 'st2', 'start a return').blocked).toMatch(/Returns open on/)
+  })
+  it('opens the return on the last day when every day has a verified photo', () => {
+    const db = allVerified(fresh(), 'b2')
+    const b = db.bookings.find((x) => x.id === 'b2')!
+    expect(penaltyDays(db, b)).toEqual([])
+    expect(returnBlocked(db, b)).toBeNull()
+  })
+  it('the brand can accept or dispute; a dispute can still be accepted later', () => {
+    const db = allVerified(fresh(), 'b2')
+    expect(requestReturn(db, { bookingId: 'b2', qty: 5, by: 'retailer' }).ok).toBe(true)
+    const r = openReturnFor(db, 'b2')!
+    expect(disputeReturn(db, r.id, ' ').ok).toBe(false)
+    expect(disputeReturn(db, r.id, 'Photos on two days show a different shelf.').ok).toBe(true)
+    expect(r.status).toBe('disputed')
+    expect(ackReturn(db, r.id).ok).toBe(true)
+    expect(r.status).toBe('acknowledged')
+  })
+})
+
 describe('assistant', () => {
   const text = 'My banana chips trial ends today. I sold 32 packets in total and have 18 left. Start a return.'
   it('proposes 2 additional sales and a return of 18', () => {
-    const db = fresh()
+    const db = allVerified(fresh(), 'b2')
     const p = parseAssistant(db, 'st2', text)
     expect(p.kind).toBe('proposal')
     expect(p.blocked).toBeUndefined()

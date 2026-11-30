@@ -2,7 +2,7 @@
 // answer out, so it is tested without Meta or Supabase (server/whatsapp.test.ts). api/whatsapp.ts does the I/O.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { DB } from '../src/lib/types.js'
-import { byId, parseAssistant, productOf, stockSummary, storeOf, dayInfos } from '../src/lib/logic.js'
+import { byId, parseAssistant, penaltyDays, productOf, returnOpensOn, stockSummary, storeOf, dayInfos } from '../src/lib/logic.js'
 import { addPhoto, recordDamage, recordSale, requestReturn } from '../src/lib/actions.js'
 import { fmtDate, today } from '../src/lib/format.js'
 
@@ -14,8 +14,16 @@ export interface Link {
   pending: string | null
 }
 /** What a number is waiting to answer: YES to a sale proposal, or which trial a photo or message belongs to. */
-type Pending = { kind: 'proposal'; text: string; bookingId: string } | { kind: 'pick'; text?: string; photo?: { url: string; hash: string }; options: string[] }
-export type Incoming = { text: string } | { photo: { url: string; hash: string } }
+/** Shelf AI's check of a WhatsApp photo (server/ai.ts verifyShelfPhoto), made before `reply` runs. */
+export interface Verdict {
+  genuine: boolean
+  duplicateOfDate?: string
+  packsVisible: number
+  reason: string
+}
+export type PhotoIn = { url: string; hash: string; verdict?: Verdict | null }
+type Pending = { kind: 'proposal'; text: string; bookingId: string } | { kind: 'pick'; text?: string; photo?: PhotoIn; options: string[] }
+export type Incoming = { text: string } | { photo: PhotoIn }
 export interface Outcome {
   text: string
   pending: string | null
@@ -63,21 +71,33 @@ function stockText(db: DB, link: Link): string {
       const s = stockSummary(db, b.id)
       const days = dayInfos(db, b).filter((d) => d.date <= today())
       const verified = days.filter((d) => d.state === 'verified').length
-      return `${label(db, b.id)}: ${s.sold} sold, ${s.remaining} left of ${s.delivered}. Photos verified ${verified} of ${days.length} days. Ends ${fmtDate(b.endDate)}.`
+      const late = penaltyDays(db, b).length
+      const extra = late ? ` ${late} ${late === 1 ? 'day' : 'days'} without a verified photo, so the packs stay until ${fmtDate(returnOpensOn(db, b))}.` : ''
+      return `${label(db, b.id)}: ${s.sold} sold, ${s.remaining} left of ${s.delivered}. Photos verified ${verified} of ${days.length} days. Ends ${fmtDate(b.endDate)}.${extra}`
     })
     .join('\n')
 }
 
-function savePhoto(db: DB, bookingId: string, photo: { url: string; hash: string }): Outcome {
+/** The day's verdict: a byte-identical repeat is caught by its hash; otherwise Shelf AI's check decides, or a person reviews it. */
+export function assess(db: DB, bookingId: string, photo: PhotoIn): { outcome: 'visible' | 'needs_review' | 'needs_clearer' | 'awaiting'; reason: string; origin: 'checks' | 'ai' } {
   const dup = db.photos.find((p) => p.bookingId === bookingId && p.hash === photo.hash)
-  const r = addPhoto(db, {
-    bookingId,
-    imageUrl: photo.url,
-    hash: photo.hash,
-    assessment: dup ? { outcome: 'needs_review', reason: `This exact photo was already sent for ${fmtDate(dup.date)}.`, origin: 'checks' } : { outcome: 'awaiting', reason: 'Sent on WhatsApp; waiting for a placement check.', origin: 'checks' },
-  })
+  if (dup) return { outcome: 'needs_review', reason: `This exact photo was already sent for ${fmtDate(dup.date)}.`, origin: 'checks' }
+  const v = photo.verdict
+  if (!v) return { outcome: 'awaiting', reason: 'Sent on WhatsApp; waiting for a placement check.', origin: 'checks' }
+  if (v.duplicateOfDate) return { outcome: 'needs_review', reason: `This looks like the photo already sent for ${fmtDate(v.duplicateOfDate)}. ${v.reason}`, origin: 'ai' }
+  if (!v.genuine) return { outcome: 'needs_review', reason: v.reason, origin: 'ai' }
+  if (v.packsVisible < 1) return { outcome: 'needs_clearer', reason: v.reason, origin: 'ai' }
+  return { outcome: 'visible', reason: `${v.packsVisible} ${v.packsVisible === 1 ? 'pack' : 'packs'} visible. ${v.reason}`, origin: 'ai' }
+}
+
+function savePhoto(db: DB, bookingId: string, photo: PhotoIn): Outcome {
+  const assessment = assess(db, bookingId, photo)
+  const r = addPhoto(db, { bookingId, imageUrl: photo.url, hash: photo.hash, assessment })
   if (!r.ok) return done(r.error ?? 'Could not save the photo.')
-  return done(`Saved as today’s shelf photo for ${label(db, bookingId)}. The brand can see it now.`, true)
+  const name = label(db, bookingId)
+  if (assessment.outcome === 'visible') return done(`Verified ✓ Today’s shelf photo for ${name} is saved. ${assessment.reason} The brand can see it now.`, true)
+  if (assessment.outcome === 'awaiting') return done(`Saved as today’s shelf photo for ${name}. It will be checked shortly; the brand can see it now.`, true)
+  return done(`Saved, but not verified: ${assessment.reason} Send a new, clear photo of the shelf today, or this day counts as a day without a verified photo and adds a day to the trial.`, true)
 }
 
 /** Records a checked proposal, the same steps the website's assistant runs after "Confirm changes". */

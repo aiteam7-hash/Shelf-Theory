@@ -290,7 +290,7 @@ function Returns() {
               <TableCell><IdCell k={storeThumb(b.storeId)} title={storeOf(db, b).name} sub={productOf(db, b).name} to={`/app/admin/bookings/${b.id}`} /></TableCell>
               <TableCell className="num">{r.status === 'completed' ? r.confirmedQty : r.qty}</TableCell>
               <TableCell>{r.mode === 'settle' ? <>Settle <span className="mono">{rupees(r.settleAmountPaise ?? 0)}</span></> : 'Physical return'}</TableCell>
-              <TableCell><Badge tone={r.status === 'completed' ? 'ok' : age > 7 ? 'bad' : 'warn'}>{r.status === 'requested' ? 'Requested' : r.status === 'acknowledged' ? 'Acknowledged' : 'Completed'}</Badge></TableCell>
+              <TableCell><Badge tone={r.status === 'completed' ? 'ok' : age > 7 ? 'bad' : 'warn'}>{r.status === 'requested' ? 'Requested' : r.status === 'acknowledged' ? 'Accepted' : r.status === 'disputed' ? 'Disputed' : 'Completed'}</Badge></TableCell>
               <TableCell className="num">{r.status === 'completed' ? '—' : `${age} d`}</TableCell>
               <TableCell className="cell-act">{r.status !== 'completed' && <button className="btn sm quiet" onClick={() => run((d) => confirmReturn(d, r.id, r.qty), `${r.qty} packs closed.`)}>Confirm received</button>}</TableCell>
             </TableRow>) })}</TableBody>

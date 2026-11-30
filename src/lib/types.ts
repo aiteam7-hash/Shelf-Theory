@@ -151,8 +151,10 @@ export interface ReturnReq {
   bookingId: string
   qty: number
   mode: 'return' | 'settle'
-  status: 'requested' | 'acknowledged' | 'completed'
+  /** requested → acknowledged (brand accepted) → completed; or disputed by the brand, for the marketplace team to decide */
+  status: 'requested' | 'acknowledged' | 'disputed' | 'completed'
   settleAmountPaise?: number
+  dispute?: { text: string; ts: string }
   requestedBy: Role
   createdAt: string
   confirmedQty?: number

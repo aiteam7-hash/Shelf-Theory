@@ -1,4 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/((?!api/|assets/|photos/|favicon).*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/((?!api/|assets/|photos/|favicon).*)", "destination": "/index.html" }],
+  "crons": [{ "path": "/api/whatsapp?action=remind", "schedule": "0 13 * * *" }]
 }

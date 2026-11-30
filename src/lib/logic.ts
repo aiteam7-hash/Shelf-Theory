@@ -116,6 +116,26 @@ export function evidenceSummary(db: DB, b: Booking) {
   return { verified: c('verified'), review: c('review'), missing: c('missing'), credited: c('credited'), extended: c('extended'), due: c('due'), total: days.length }
 }
 
+/* ---------- penalty days ---------- */
+/**
+ * The store keeps the packs one extra day for every trial day that has passed without a genuine, verified photo.
+ * A day the marketplace team credited or extended is settled already and does not count; today can still be sent.
+ */
+export function penaltyDays(db: DB, b: Booking, now = today()): DayInfo[] {
+  return dayInfos(db, b, now).filter((d) => d.date < now && d.state !== 'verified' && d.state !== 'credited' && d.state !== 'extended')
+}
+/** First day the store may hand unsold packs back: the last trial day, pushed back by the penalty days. */
+export const returnOpensOn = (db: DB, b: Booking, now = today()) => addDays(b.endDate, penaltyDays(db, b, now).length)
+/** Why a store cannot start a return yet, or null when it can. */
+export function returnBlocked(db: DB, b: Booking, now = today()): string | null {
+  const opens = returnOpensOn(db, b, now)
+  if (now >= opens) return null
+  const missed = penaltyDays(db, b, now)
+  const wait = diffDays(opens, now)
+  const why = missed.length ? ` ${missed.length} ${missed.length === 1 ? 'day has' : 'days have'} no verified shelf photo (${missed.map((d) => fmtDate(d.date)).join(', ')}), so the trial runs ${missed.length} ${missed.length === 1 ? 'day' : 'days'} longer.` : ''
+  return `Returns open on ${fmtDate(opens)}, after the trial${why} Keep the packs on the shelf ${wait} more ${wait === 1 ? 'day' : 'days'}.`
+}
+
 /* ---------- booking helpers ---------- */
 export const isLive = (b: Booking) => b.status === 'active'
 export function bookingPhase(db: DB, b: Booking): string {
@@ -331,6 +351,7 @@ export function parseAssistant(db: DB, storeId: string, text: string, chosen?: s
   let sold = s.sold
   let damaged = s.damaged
   if (openReturnFor(db, b.id)) blocked = 'A return is already open for this trial. Finish it before recording more changes.'
+  if (wantsReturn) blocked ??= returnBlocked(db, b) ?? undefined
   if (total) {
     const stated = Number(total[1])
     const delta = stated - s.sold

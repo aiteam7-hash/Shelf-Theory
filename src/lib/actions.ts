@@ -9,6 +9,7 @@ import {
   openReturnFor,
   perDayCredit,
   productOf,
+  returnBlocked,
   shelfWindowOk,
   stockSummary,
 } from './logic.js'
@@ -214,6 +215,11 @@ export function requestReturn(db: DB, a: { bookingId: string; qty: number; mode?
   const b = byId(db.bookings, a.bookingId)
   if (!b || b.status !== 'active') return fail('Returns can only be started on an active trial.')
   if (openReturnFor(db, b.id)) return fail('A return is already open for this trial.')
+  // the store hands packs back only after the trial, plus a day for every day without a verified photo
+  if (a.by === 'retailer') {
+    const blocked = returnBlocked(db, b)
+    if (blocked) return fail(blocked)
+  }
   const s = stockSummary(db, b.id)
   if (!Number.isInteger(a.qty) || a.qty <= 0 || a.qty > s.sellable) return fail(`You can return between 1 and ${s.sellable} packs.`)
   const mode = a.mode ?? 'return'
@@ -226,9 +232,20 @@ export function requestReturn(db: DB, a: { bookingId: string; qty: number; mode?
 export function ackReturn(db: DB, id: string): Result {
   const r = byId(db.returns, id)
   if (!r) return fail('Return not found.')
-  if (r.status !== 'requested') return fail('Already acknowledged.')
+  if (r.status !== 'requested' && r.status !== 'disputed') return fail('Already accepted.')
   r.status = 'acknowledged'
-  log(db, 'Supplier acknowledged the return', r.bookingId)
+  log(db, 'The brand accepted the return after checking the photo report', r.bookingId)
+  return ok()
+}
+/** The brand does not accept the return as asked; the marketplace team decides with the photo report. */
+export function disputeReturn(db: DB, id: string, text: string): Result {
+  const r = byId(db.returns, id)
+  if (!r) return fail('Return not found.')
+  if (r.status !== 'requested') return fail('Only a new return request can be disputed.')
+  if (!text.trim()) return fail('Say what is wrong, in a sentence.')
+  r.status = 'disputed'
+  r.dispute = { text: text.trim(), ts: nowIso() }
+  log(db, `The brand disputed the return: ${text.trim()}`, r.bookingId)
   return ok()
 }
 export function confirmReturn(db: DB, id: string, qty: number): Result {

@@ -5,7 +5,10 @@ import { createHash, randomInt } from 'node:crypto'
 import { loadDb, saveDb, sb, serviceReady, userFromToken } from '../server/db.js'
 import { cleanPhone, connectedText, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp.js'
 import { notify, sendText, TEMPLATES, waReady } from '../server/wa.js'
-import { deliver, events } from '../server/notify.js'
+import { deliver, events, sendReminders } from '../server/notify.js'
+import { today } from '../src/lib/format.js'
+import { verifyShelfPhoto } from '../server/ai.js'
+import type { DB } from '../src/lib/types.js'
 import { waNumber } from '../src/lib/auth.js'
 
 const GRAPH = 'https://graph.facebook.com/v21.0'
@@ -15,6 +18,7 @@ const send = sendText
 // Meta calls this once when the webhook is saved in the app dashboard
 export async function GET(req: Request) {
   const u = new URL(req.url)
+  if (u.searchParams.get('action') === 'remind') return remind(req)
   if (u.searchParams.get('hub.mode') === 'subscribe' && env('WHATSAPP_VERIFY_TOKEN') && u.searchParams.get('hub.verify_token') === env('WHATSAPP_VERIFY_TOKEN'))
     return new Response(u.searchParams.get('hub.challenge') ?? '', { status: 200 })
   return new Response('forbidden', { status: 403 })
@@ -75,10 +79,14 @@ async function handle(m: any) {
   }
 
   let incoming: Incoming | null = text ? { text } : null
-  if (m.type === 'image' && m.image?.id) incoming = { photo: await savePhotoFile(m.image.id, phone) }
+  const db = await loadDb()
+  if (m.type === 'image' && m.image?.id) {
+    const f = await savePhotoFile(m.image.id, phone)
+    const verdict = link.role === 'retailer' ? await checkPhoto(db, link as Link, f) : null
+    incoming = { photo: { url: f.url, hash: f.hash, verdict } }
+  }
   if (!incoming) return send(phone, link.role === 'retailer' ? HELP_STORE : HELP_BRAND)
 
-  const db = await loadDb()
   const before = structuredClone(db)
   const out = reply(db, link as Link, incoming)
   if (out.changed) {
@@ -89,15 +97,39 @@ async function handle(m: any) {
   await send(phone, out.text)
 }
 
+/** Shelf AI compares the new photo with the store's last few photos on its live trials (genuine? a repeat?). */
+async function checkPhoto(db: DB, link: Link, f: { bytes: Buffer; mime: string }) {
+  const live = new Set(db.bookings.filter((b) => b.status === 'active' && b.storeId === link.store_id).map((b) => b.id))
+  if (!live.size) return null
+  const products = [...new Set(db.bookings.filter((b) => live.has(b.id)).map((b) => db.products.find((p) => p.id === b.productId)?.name ?? ''))].filter(Boolean)
+  const recent = db.photos.filter((p) => live.has(p.bookingId) && p.imageUrl?.startsWith('http')).sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 4)
+  const earlier = (
+    await Promise.all(
+      recent.map(async (p) => {
+        try {
+          const r = await fetch(p.imageUrl!, { signal: AbortSignal.timeout(8000) })
+          if (!r.ok) return null
+          return { date: p.date, mime: r.headers.get('content-type') || 'image/jpeg', b64: Buffer.from(await r.arrayBuffer()).toString('base64') }
+        } catch {
+          return null
+        }
+      }),
+    )
+  ).filter((x): x is { date: string; mime: string; b64: string } => Boolean(x))
+  const v = await verifyShelfPhoto({ mime: f.mime, b64: f.bytes.toString('base64') }, earlier, products)
+  console.log('whatsapp photo check:', v ? `${v.genuine ? 'genuine' : 'not genuine'}${v.duplicateOfDate ? `, repeat of ${v.duplicateOfDate}` : ''}, ${v.packsVisible} packs` : 'skipped')
+  return v
+}
+
 /** Downloads a WhatsApp image from Meta and keeps it in the public shelf-photos bucket. */
-async function savePhotoFile(mediaId: string, phone: string): Promise<{ url: string; hash: string }> {
+async function savePhotoFile(mediaId: string, phone: string): Promise<{ url: string; hash: string; bytes: Buffer; mime: string }> {
   const auth = { Authorization: `Bearer ${env('WHATSAPP_TOKEN')}` }
   const meta = await (await fetch(`${GRAPH}/${mediaId}`, { headers: auth })).json()
   const bytes = Buffer.from(await (await fetch(meta.url, { headers: auth })).arrayBuffer())
   const path = `whatsapp/${phone}/${Date.now()}.jpg`
   const { error } = await sb().storage.from('shelf-photos').upload(path, bytes, { contentType: meta.mime_type || 'image/jpeg' })
   if (error) throw error
-  return { url: sb().storage.from('shelf-photos').getPublicUrl(path).data.publicUrl, hash: createHash('sha256').update(bytes).digest('hex') }
+  return { url: sb().storage.from('shelf-photos').getPublicUrl(path).data.publicUrl, hash: createHash('sha256').update(bytes).digest('hex'), bytes, mime: meta.mime_type || 'image/jpeg' }
 }
 
 type Who = { role: 'supplier' | 'retailer'; supplier_id: string | null; store_id: string | null }
@@ -160,5 +192,15 @@ async function welcome(req: Request) {
     [name, kind, code],
     `Welcome to Shelf Theory, ${name}! You joined as a ${kind}. To connect this WhatsApp to your account for good, reply with this code: ${code}`,
   )
+  return Response.json({ sent })
+}
+
+/** Vercel Cron, once a day in the evening (vercel.json): ask each live trial's store for today's photo. */
+async function remind(req: Request) {
+  // Vercel sends "Authorization: Bearer <CRON_SECRET>" when CRON_SECRET is set; nobody else may trigger a blast
+  if (!env('CRON_SECRET') || req.headers.get('authorization') !== `Bearer ${env('CRON_SECRET')}`) return new Response('forbidden', { status: 403 })
+  if (!serviceReady() || !waReady()) return Response.json({ error: 'not-configured' }, { status: 503 })
+  const sent = await sendReminders(await loadDb(), today())
+  console.log('whatsapp reminders sent:', sent)
   return Response.json({ sent })
 }

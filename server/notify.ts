@@ -1,7 +1,7 @@
 // What changed between two versions of the marketplace, as WhatsApp messages for the brand and the store involved.
 // `events` is pure (tested in notify.test.ts); `deliver` sends them to the linked numbers.
 import type { Booking, DB } from '../src/lib/types.js'
-import { byId } from '../src/lib/logic.js'
+import { byId, dayInfos, penaltyDays, returnOpensOn } from '../src/lib/logic.js'
 import { fmtDate } from '../src/lib/format.js'
 import { notify, phonesFor, TEMPLATES, waReady } from './wa.js'
 
@@ -58,8 +58,38 @@ export function events(before: DB | null, after: DB): Event[] {
     if (!b) continue
     const n = names(after, b)
     if (!old) out.push({ to: { supplierId: b.supplierId }, text: `${n.store} asked to ${r.mode === 'settle' ? 'settle' : 'return'} ${r.qty} packs of ${n.product}. Check the day-by-day photo report in Shelf Theory, then accept or dispute.` })
+    else if (r.status === 'disputed') out.push({ to: { storeId: b.storeId }, text: `${n.brand} disputed your return of ${r.qty} packs of ${n.product}: "${(r.dispute?.text ?? '').replace(/\s+/g, ' ').slice(0, 200)}". The Shelf Theory team will decide using the photo report.` })
     else if (r.status === 'acknowledged') out.push({ to: { storeId: b.storeId }, text: `${n.brand} accepted your return of ${r.qty} packs of ${n.product}. Hand them over and confirm in Shelf Theory.` })
     else if (r.status === 'completed') out.push({ to: { supplierId: b.supplierId }, text: `The return of ${r.confirmedQty ?? r.qty} packs of ${n.product} from ${n.store} is complete.` })
+  }
+  return out
+}
+
+export interface Reminder {
+  storeId: string
+  /** 'due': no verified photo yet today, ask for one; 'received': today's is in, just confirm */
+  kind: 'due' | 'received'
+  /** template parameters for photo_reminder: what the photo is for, and the progress line */
+  params: [string, string]
+  text: string
+}
+
+/** The evening message for every live trial: ask for today's photo, or confirm it arrived. Includes penalty days. */
+export function reminders(db: DB, now: string): Reminder[] {
+  const out: Reminder[] = []
+  for (const b of db.bookings) {
+    if (b.status !== 'active' || now < b.startDate || now > returnOpensOn(db, b, now)) continue
+    const n = names(db, b)
+    const days = dayInfos(db, b, now).filter((d) => d.date <= now)
+    const verified = days.filter((d) => d.state === 'verified').length
+    const late = penaltyDays(db, b, now).length
+    const todayDone = days.find((d) => d.date === now)?.state === 'verified'
+    const progress = `${verified} of ${days.length} days verified${late ? `; ${late} ${late === 1 ? 'day' : 'days'} added for missing photos, packs stay until ${fmtDate(returnOpensOn(db, b, now))}` : ''}.`
+    const what = `${n.product} on your ${n.shelf}`
+    // the trial days are over and only penalty days remain: no photo is needed, just say when returns open
+    if (now > b.endDate) out.push({ storeId: b.storeId, kind: 'received', params: [what, progress], text: `The trial of ${what} has ended, but ${late} ${late === 1 ? 'day' : 'days'} had no verified photo. Keep the packs on the shelf until ${fmtDate(returnOpensOn(db, b, now))}; returns open then.` })
+    else if (todayDone) out.push({ storeId: b.storeId, kind: 'received', params: [what, progress], text: `Today's shelf photo for ${what} is received and verified ✓ ${progress}` })
+    else out.push({ storeId: b.storeId, kind: 'due', params: [what, `Send it before 9 pm, or today adds a day to the trial. ${progress}`], text: `Reminder: send today's shelf photo for ${what} here before 9 pm. A day without a verified photo adds a day to the trial. ${progress}` })
   }
   return out
 }
@@ -72,4 +102,17 @@ export async function deliver(list: Event[]) {
       for (const phone of await phonesFor(e.to)) await notify(phone, TEMPLATES.update, [e.text], e.text)
     }),
   )
+}
+
+/** The daily cron: one message per live trial to the store's linked numbers. Returns how many were sent. */
+export async function sendReminders(db: DB, now: string) {
+  if (!waReady()) return 0
+  let sent = 0
+  for (const r of reminders(db, now)) {
+    for (const phone of await phonesFor({ storeId: r.storeId })) {
+      const ok = r.kind === 'due' ? await notify(phone, TEMPLATES.photo, r.params, r.text) : await notify(phone, TEMPLATES.update, [r.text], r.text)
+      if (ok) sent++
+    }
+  }
+  return sent
 }

@@ -37,6 +37,41 @@ async function gemini(key: string, parts: unknown[], json: boolean): Promise<str
   return text
 }
 
+export interface PhotoVerdict {
+  genuine: boolean
+  duplicateOfDate?: string
+  packsVisible: number
+  reason: string
+}
+type Img = { mime: string; b64: string }
+
+/**
+ * Checks a store's WhatsApp shelf photo against its earlier ones: a real, current photo of the shelf with the product on
+ * it, not a repeat (or a lightly edited copy) of an earlier day. Null when Gemini is not set up or fails; the photo then
+ * waits for a person to review it.
+ */
+export async function verifyShelfPhoto(photo: Img, earlier: (Img & { date: string })[], products: string[], key = process.env.GEMINI_API_KEY): Promise<PhotoVerdict | null> {
+  if (!key) return null
+  const prompt = `You check daily shelf photos from Indian kirana stores for a shelf-trial marketplace. The FIRST image is today's photo. ${
+    earlier.length ? `The next ${earlier.length} images are earlier days' photos from the same store, dated in order: ${earlier.map((e) => e.date).join(', ')}.` : 'There are no earlier photos.'
+  } The products on trial: ${products.join(', ') || 'packaged snacks'}.
+Decide:
+- "genuine": true only if today's photo is a real, current camera photo of a store shelf showing the product packs (not a screenshot, a photo of a screen, a stock image, or unrelated).
+- "duplicateOfDate": the date of an earlier photo that today's photo is the same picture as (identical, cropped, re-compressed, filtered or slightly edited), else null. A new photo of the same shelf taken on another day is NOT a duplicate: lighting, pack positions and surroundings differ.
+- "packsVisible": how many packs of the trial product you can count.
+- "reason": one short sentence for the store owner.
+Return JSON {"genuine": boolean, "duplicateOfDate": string|null, "packsVisible": number, "reason": string}.`
+  try {
+    const parts = [{ text: prompt }, { inline_data: { mime_type: photo.mime, data: photo.b64 } }, ...earlier.map((e) => ({ inline_data: { mime_type: e.mime, data: e.b64 } }))]
+    const o = JSON.parse(await gemini(key, parts, true)) as Record<string, unknown>
+    const dup = typeof o.duplicateOfDate === 'string' && earlier.some((e) => e.date === o.duplicateOfDate) ? o.duplicateOfDate : undefined
+    return { genuine: o.genuine === true, duplicateOfDate: dup, packsVisible: Math.max(0, Math.round(Number(o.packsVisible) || 0)), reason: cap(o.reason, 200) || 'Checked by Shelf AI.' }
+  } catch (e) {
+    console.error('photo check failed', e)
+    return null
+  }
+}
+
 /** One AI request. Validates the payload (it comes from the browser), calls Gemini, and shapes the answer. */
 export async function runAi(raw: unknown, key = process.env.GEMINI_API_KEY): Promise<AiResult> {
   if (!key) return { status: 503, body: { error: 'no-key' } }

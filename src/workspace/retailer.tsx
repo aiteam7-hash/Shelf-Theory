@@ -15,6 +15,7 @@ import {
   parseAssistant,
   photoFor,
   productOf,
+  returnBlocked,
   stockSummary,
   supplierOf,
 } from '../lib/logic'
@@ -374,6 +375,7 @@ function ReturnDialog({ list, start, onClose, onDone }: { list: Booking[]; start
   const [qty, setQty] = useState(s.sellable)
   const [mode, setMode] = useState<'return' | 'settle'>('return')
   const p = productOf(db, byId(db.bookings, id)!)
+  const blocked = returnBlocked(db, byId(db.bookings, id)!)
   return (
     <Modal title="Start a return" onClose={onClose}>
       <div className="stack">
@@ -384,8 +386,8 @@ function ReturnDialog({ list, start, onClose, onDone }: { list: Booking[]; start
           <label><input type="radio" name="ret-mode" checked={mode === 'return'} onChange={() => setMode('return')} /> The brand collects them</label>
           <label><input type="radio" name="ret-mode" checked={mode === 'settle'} onChange={() => setMode('settle')} /> I keep them and pay <span className="mono">{rupees(p.proceedsPaise)}</span> a pack (<span className="mono">{rupees(Math.min(qty, s.sellable) * p.proceedsPaise)}</span>)</label>
         </fieldset>
-        <p className="hint">These packs are held and can no longer be sold. The brand acknowledges, then confirms the quantity received.</p>
-        <button className="btn accent" disabled={s.sellable < 1} onClick={() => { const r = run((d) => requestReturn(d, { bookingId: id, qty: Math.min(qty, s.sellable), mode, by: 'retailer' }), 'Return started. The brand can see it.'); if (r.ok) { onClose(); onDone?.() } }}>Start return</button>
+        {blocked ? <p className="callout warn" role="note">{blocked}</p> : <p className="hint">These packs are held and can no longer be sold. The brand checks the day-by-day photo report, then accepts or disputes the return.</p>}
+        <button className="btn accent" disabled={s.sellable < 1 || Boolean(blocked)} onClick={() => { const r = run((d) => requestReturn(d, { bookingId: id, qty: Math.min(qty, s.sellable), mode, by: 'retailer' }), 'Return started. The brand can see it.'); if (r.ok) { onClose(); onDone?.() } }}>Start return</button>
       </div>
     </Modal>
   )
@@ -643,7 +645,7 @@ function Returns() {
               <TableCell><IdCell k={productThumb(productOf(db, b))} title={productOf(db, b).name} sub={supplierOf(db, b).name} to={`/app/retailer/trial/${b.id}`} /></TableCell>
               <TableCell className="num">{r.status === 'completed' ? r.confirmedQty : r.qty}</TableCell>
               <TableCell>{r.mode === 'settle' ? <>Settled at <span className="mono">{rupees(productOf(db, b).proceedsPaise)}</span></> : 'Physical return'}</TableCell>
-              <TableCell><Badge tone={r.status === 'completed' ? 'ok' : r.status === 'acknowledged' ? 'info' : 'warn'}>{r.status === 'requested' ? 'Waiting for brand' : r.status === 'acknowledged' ? 'Acknowledged' : 'Completed'}</Badge></TableCell>
+              <TableCell><Badge tone={r.status === 'completed' ? 'ok' : r.status === 'acknowledged' ? 'info' : 'warn'}>{r.status === 'requested' ? 'Waiting for brand' : r.status === 'acknowledged' ? 'Accepted' : r.status === 'disputed' ? 'Disputed by brand' : 'Completed'}</Badge></TableCell>
               <TableCell className="mono nowrap">{fmtDate(r.createdAt)}</TableCell>
             </TableRow>) })}</TableBody>
         </Table>

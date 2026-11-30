@@ -94,7 +94,7 @@ function Overview() {
   for (const b of bookings.filter((x) => x.status === 'approved')) decisions.push({ title: `Pay for ${storeOf(db, b).name}`, sub: 'Approved by the store. Checkout confirms the booking.', to: `/checkout/${b.id}` })
   for (const r of db.returns.filter((r) => r.status !== 'completed' && bookings.some((b) => b.id === r.bookingId))) {
     const b = byId(db.bookings, r.bookingId)!
-    decisions.push({ title: `${r.qty} packs coming back from ${storeOf(db, b).neighbourhood}`, sub: r.status === 'requested' ? 'Acknowledge the return' : 'Confirm the quantity received', to: `/app/supplier/trials/${b.id}` })
+    decisions.push({ title: `${r.qty} packs coming back from ${storeOf(db, b).neighbourhood}`, sub: r.status === 'requested' ? 'Check the photo report, then accept or dispute' : r.status === 'disputed' ? 'Disputed: the marketplace team is deciding' : 'Confirm the quantity received', to: `/app/supplier/trials/${b.id}` })
   }
   for (const i of db.invites.filter((i) => i.supplierId === sup.id && i.status === 'sent')) {
     const sh = byId(db.shelves, i.shelfId)!

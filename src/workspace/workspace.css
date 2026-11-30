@@ -446,3 +446,19 @@
   @media (max-width: 960px) { .ws .trial-ai { grid-template-columns: minmax(0, 1fr); } }
   .ws .compare { margin-bottom: 16px; }
 }
+
+/* photo report (shared.tsx PhotoReport): a printable day-by-day list; the modal is portalled, so not under .ws */
+@layer legacy {
+  .callout.warn { border-left-color: var(--warn, #B7791F); }
+  .report-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 60vh; overflow: auto; }
+  .report-day { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--rule); }
+  .report-photo { width: 96px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 6px; background: var(--paper); display: grid; place-items: center; }
+  .report-photo :is(img, svg) { width: 100%; height: 100%; object-fit: cover; }
+  @media print {
+    body * { visibility: hidden; }
+    .print-report, .print-report * { visibility: visible; }
+    .print-report { position: absolute; inset: 0; padding: 24px; background: #fff; }
+    .report-days { max-height: none; overflow: visible; }
+    .no-print { display: none; }
+  }
+}

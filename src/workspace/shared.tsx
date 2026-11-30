@@ -13,7 +13,9 @@ import {
   dayInfos,
   evidenceLabel,
   openReturnFor,
+  penaltyDays,
   perDayCredit,
+  returnOpensOn,
   photoFor,
   productOf,
   shelfOf,
@@ -24,7 +26,7 @@ import {
   type DayInfo,
 } from '../lib/logic'
 import { fmtDate, fmtDateTime, fmtDay, hashStr, rupees, today } from '../lib/format'
-import { addPhoto, ackReturn, confirmReturn, openQuery, replyQuery, requestRestock, resolveQuery, reviewPhoto } from '../lib/actions'
+import { addPhoto, ackReturn, confirmReturn, disputeReturn, openQuery, replyQuery, requestRestock, resolveQuery, reviewPhoto } from '../lib/actions'
 import { PHOTOS, photoSet, photoSrc, productPhoto, shelfPhoto, storePhoto, type PhotoKey } from '../lib/photos'
 import { cn } from '../lib/utils'
 import { Badge, Modal, Stepper, bookingLabel, bookingTone, dayTone, downscale, originLabel, outcomeLabel, outcomeTone } from '../components/ui'
@@ -603,6 +605,111 @@ export function StockBar({ bookingId }: { bookingId: string }) {
   )
 }
 
+/* ---------- penalty days and returns ---------- */
+/** Days without a verified photo push the trial (and the earliest return) back by one day each. */
+function PenaltyNote({ booking, role }: { booking: Booking; role: Role }) {
+  const { db } = useStore()
+  const missed = penaltyDays(db, booking)
+  if (!missed.length) return null
+  const n = missed.length
+  const until = fmtDate(returnOpensOn(db, booking))
+  return (
+    <div className="callout warn" role="note" style={{ marginBottom: 16 }}>
+      <b>{n} {n === 1 ? 'day' : 'days'} added to this trial.</b> No verified shelf photo on {missed.map((d) => fmtDate(d.date)).join(', ')}.{' '}
+      {role === 'retailer' ? `Keep the packs on the shelf until ${until}; returns open then.` : `The store keeps your packs until ${until}.`}
+    </div>
+  )
+}
+
+const RETURN_STATUS: Record<string, string> = { requested: 'waiting for the brand', acknowledged: 'accepted by the brand', disputed: 'disputed, with the marketplace team', completed: 'completed' }
+
+function ReturnPanel({ booking, days, role }: { booking: Booking; days: DayInfo[]; role: Role }) {
+  const { db, run } = useStore()
+  const ret = openReturnFor(db, booking.id)!
+  const [report, setReport] = useState(false)
+  const [disputing, setDisputing] = useState(false)
+  const [why, setWhy] = useState('')
+  const canConfirm = ret.status === 'acknowledged' || (role === 'admin' && ret.status === 'requested')
+  return (
+    <div className="callout" style={{ marginTop: 12 }}>
+      <p>
+        <b>Return in progress:</b> <span className="mono">{ret.qty}</span> packs · {ret.mode === 'settle' ? 'settle at brand price' : 'physical return'} · {RETURN_STATUS[ret.status] ?? ret.status}.
+      </p>
+      {ret.dispute && <p className="small">Brand’s reason: “{ret.dispute.text}”</p>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+        <button className="btn quiet" onClick={() => setReport(true)}>Photo report</button>
+        {role === 'supplier' && ret.status === 'requested' && (
+          <>
+            <button className="btn accent" onClick={() => run((d) => ackReturn(d, ret.id), 'Return accepted. The store will hand the packs back.')}>Accept return</button>
+            <button className="btn" onClick={() => setDisputing(true)}>Dispute</button>
+          </>
+        )}
+        {role === 'admin' && ret.status === 'disputed' && <button className="btn accent" onClick={() => run((d) => ackReturn(d, ret.id), 'Return accepted for the brand.')}>Accept for the brand</button>}
+        {(role === 'supplier' || role === 'admin') && canConfirm && (
+          <button className="btn" onClick={() => run((d) => confirmReturn(d, ret.id, ret.qty), `${ret.qty} packs closed.`)}>Confirm {ret.qty} received</button>
+        )}
+      </div>
+      {disputing && (
+        <Modal title="Dispute this return" onClose={() => setDisputing(false)}>
+          <div className="stack" style={{ gap: 12 }}>
+            <p className="muted">Say what is wrong. The marketplace team decides with the day-by-day photo report.</p>
+            <textarea className="input" rows={3} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. The photos on 3 Dec and 4 Dec show a different shelf." data-autofocus />
+            <div>
+              <button
+                className="btn accent"
+                onClick={() => {
+                  const r = run((d) => disputeReturn(d, ret.id, why), 'Dispute sent to the marketplace team.')
+                  if (r.ok) setDisputing(false)
+                }}
+              >
+                Send dispute
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {report && <PhotoReport booking={booking} days={days} onClose={() => setReport(false)} />}
+    </div>
+  )
+}
+
+/** Every trial day with its photo and verdict: what the brand checks before accepting a return. Prints as a PDF. */
+function PhotoReport({ booking, days, onClose }: { booking: Booking; days: DayInfo[]; onClose: () => void }) {
+  const { db } = useStore()
+  const verified = days.filter((d) => d.state === 'verified').length
+  const past = days.filter((d) => d.date <= today()).length
+  return (
+    <Modal title="Photo report" onClose={onClose}>
+      <div className="print-report stack" style={{ gap: 12 }}>
+        <p>
+          <b>{productOf(db, booking).name}</b> at <b>{storeOf(db, booking).name}</b>, {fmtDate(booking.startDate)} – {fmtDate(booking.endDate)}. {verified} of {past} days have a verified photo.
+        </p>
+        <ol className="report-days">
+          {days.map((d) => (
+            <li key={d.date} className="report-day">
+              <div className="report-photo">{d.photo ? <PhotoView photo={d.photo} /> : <span className="muted small">No photo</span>}</div>
+              <div>
+                <b className="mono">{fmtDay(d.date)}</b> <Badge tone={dayTone(d.state)}>{evidenceLabel[d.state]}</Badge>
+                {d.photo && <p className="small">{d.photo.assessment.reason}</p>}
+                {d.photo && (
+                  <p className="hint">
+                    Saved <span className="mono">{fmtDateTime(d.photo.ts)}</span>
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="no-print">
+          <button className="btn" onClick={() => window.print()}>
+            Download as PDF
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 /* ---------- trial detail (shared by supplier, retailer, admin) ---------- */
 export function TrialDetail({ booking, role }: { booking: Booking; role: Role }) {
   const { db, run } = useStore()
@@ -652,6 +759,7 @@ export function TrialDetail({ booking, role }: { booking: Booking; role: Role })
         }
       />
 
+      {live && <PenaltyNote booking={booking} role={role} />}
       {live && (
         <div className="trial-ai">
           <section className="panel trial-health" aria-label="Trial health">
@@ -755,13 +863,7 @@ export function TrialDetail({ booking, role }: { booking: Booking; role: Role })
       <section className="section">
         <h2>Stock and sales</h2>
         <StockBar bookingId={booking.id} />
-        {ret && (
-          <div className="callout" style={{ marginTop: 12 }}>
-            <b>Return in progress:</b> <span className="mono">{ret.qty}</span> packs · {ret.mode === 'settle' ? 'settle at brand price' : 'physical return'} · {ret.status}.
-            {role === 'supplier' && ret.status === 'requested' && <> <button className="link" onClick={() => run((d) => ackReturn(d, ret.id), 'Return acknowledged.')}>Acknowledge</button></>}
-            {(role === 'supplier' || role === 'admin') && ret.status !== 'completed' && <> <button className="link" onClick={() => run((d) => confirmReturn(d, ret.id, ret.qty), `${ret.qty} packs closed.`)}>Confirm {ret.qty} received</button></>}
-          </div>
-        )}
+        {ret && <ReturnPanel booking={booking} days={days} role={role} />}
         <div style={{ marginTop: 12 }}><StockLedger bookingId={booking.id} /></div>
         <p className="hint" style={{ marginTop: 8 }}>Pack stock is tracked separately from shelf space. Packs under a return can no longer be sold.</p>
       </section>

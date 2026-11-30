@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildSeed } from '../src/lib/seed'
 import { inviteSupplier, requestBooking, requestReturn, respondRequest } from '../src/lib/actions'
 import { addDays, today } from '../src/lib/format'
-import { events } from './notify'
+import { events, reminders } from './notify'
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
@@ -43,5 +43,23 @@ describe('events', () => {
   it('sends nothing when nothing changed', () => {
     const db = buildSeed()
     expect(events(db, clone(db))).toEqual([])
+  })
+})
+
+describe('reminders', () => {
+  it('asks every live trial without a verified photo today, and mentions penalty days', () => {
+    const db = buildSeed()
+    const list = reminders(db, today())
+    expect(list.length).toBeGreaterThan(0)
+    expect(list.every((r) => r.params.every((p) => !p.includes('\n')))).toBe(true)
+    const due = list.find((r) => r.kind === 'due')
+    if (due) expect(due.text).toMatch(/before 9 pm/)
+  })
+  it('confirms instead of asking once today is verified', () => {
+    const db = buildSeed()
+    const b = db.bookings.find((x) => x.status === 'active' && x.startDate <= today())!
+    db.photos.push({ id: 'ph-now', bookingId: b.id, productId: b.productId, date: today(), ts: today() + 'T18:00:00', hash: 'h-now', assessment: { outcome: 'visible', reason: 'ok', origin: 'ai' } })
+    const mine = reminders(db, today()).filter((r) => r.text.includes(db.products.find((p) => p.id === b.productId)!.name))
+    expect(mine.some((r) => r.kind === 'received')).toBe(true)
   })
 })
