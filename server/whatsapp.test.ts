@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createHmac } from 'node:crypto'
 import { buildSeed } from '../src/lib/seed'
 import { stockSummary } from '../src/lib/logic'
-import { reply, signatureOk, type Link } from './whatsapp'
+import { reply, type Link } from './whatsapp'
+import { signatureOk } from './signature'
 
 const store: Link = { phone: '919800000000', role: 'retailer', supplier_id: null, store_id: 'st2', pending: null }
 const brand: Link = { phone: '919800000001', role: 'supplier', supplier_id: 'sup-malabar', store_id: null, pending: null }

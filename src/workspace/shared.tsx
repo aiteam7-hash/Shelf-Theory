@@ -40,6 +40,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CommandPalette } from './CommandPalette'
 import { WorkspaceAIBubble } from './WorkspaceAI'
+import { WhatsAppKickoff } from '../components/WhatsAppKickoff'
 import { Count } from './Figure'
 import './workspace.css'
 
@@ -147,6 +148,7 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
           <AccountMenu showName />
         </header>
         <main className="ws-main" id="main">
+          <WhatsAppKickoff />
           <motion.div key={loc.pathname} initial={reduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
             <Outlet />
           </motion.div>

@@ -3,7 +3,8 @@
 // Message handling lives in server/whatsapp.ts; sending in server/wa.ts.
 import { createHash, randomInt } from 'node:crypto'
 import { loadDb, saveDb, sb, serviceReady, userFromToken } from '../server/db.js'
-import { cleanPhone, connectedText, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp.js'
+import { cleanPhone, connectedText, HELP_BRAND, HELP_STORE, reply, type Incoming, type Link } from '../server/whatsapp.js'
+import { signatureOk } from '../server/signature.js'
 import { notify, parseLang, sendText, TEMPLATES, waReady } from '../server/wa.js'
 import { isEnglish, translateText, type Lang } from '../server/translate.js'
 import { langFromName } from '../src/lib/i18n.js'
@@ -179,7 +180,9 @@ async function linkCode(req: Request) {
   if (r instanceof Response) return r
   const linked = await linkedTo(r.who)
   if (linked) return Response.json({ linked: true, phone: linked.phone, number: env('WHATSAPP_DISPLAY_NUMBER') })
-  const code = await newCode(r.who, { lang: parseLang(r.body.lang) }, 15)
+  // the code also travels in the "say hi" message the workspace pre-types (wa.me link), so it lasts a day
+  const name = String(r.body.name ?? '').trim().slice(0, 80) || null
+  const code = await newCode(r.who, { lang: parseLang(r.body.lang), name: name ?? undefined }, 24 * 60)
   if (!code) return Response.json({ error: 'try-again' }, { status: 500 })
   return Response.json({ code, number: env('WHATSAPP_DISPLAY_NUMBER') })
 }
@@ -211,7 +214,8 @@ async function welcome(req: Request) {
     [name, kind, code],
     `Welcome to Shelf Theory, ${name}! You joined as a ${kind}. To connect this WhatsApp to your account for good, reply with this code: ${code}`,
   )
-  return Response.json({ sent })
+  // the workspace also offers a one-tap "say hi" with this code, which opens the chat from the person's side
+  return Response.json({ sent, code, number: env('WHATSAPP_DISPLAY_NUMBER') })
 }
 
 /** Vercel Cron, once a day in the evening (vercel.json): ask each live trial's store for today's photo. */

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { Modal } from './ui'
 import { authHeader } from '../lib/supabase'
+import { useStore } from '../lib/store'
 import type { Account } from '../lib/auth'
 
 type State =
@@ -15,6 +16,8 @@ const pretty = (d: string) => (d.startsWith('91') && d.length === 12 ? `+91 ${d.
 /** Links this brand or store to a WhatsApp number once. Once linked it stays linked, so the code is only asked the first time. */
 export function ConnectWhatsApp({ user, onClose }: { user: Account; onClose: () => void }) {
   const [s, setS] = useState<State>({ kind: 'loading' })
+  const { db } = useStore()
+  const name = user.supplierId ? db.suppliers.find((x) => x.id === user.supplierId)?.name : db.stores.find((x) => x.id === user.storeId)?.name
   useEffect(() => {
     let alive = true
     ;(async () => {
@@ -23,7 +26,7 @@ export function ConnectWhatsApp({ user, onClose }: { user: Account; onClose: () 
         const r = await fetch('/api/whatsapp?action=link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-          body: JSON.stringify({ role: user.role, supplierId: user.supplierId, storeId: user.storeId, lang: user.lang ?? null }),
+          body: JSON.stringify({ role: user.role, supplierId: user.supplierId, storeId: user.storeId, name, lang: user.lang ?? null }),
         })
         const b = await r.json().catch(() => ({}))
         if (!alive) return
@@ -38,7 +41,7 @@ export function ConnectWhatsApp({ user, onClose }: { user: Account; onClose: () 
       alive = false
     }
   }, [user])
-  const wa = (s.kind === 'code' || s.kind === 'linked') && s.number ? `https://wa.me/${s.number.replace(/\D/g, '')}${s.kind === 'code' ? `?text=${encodeURIComponent(s.code)}` : ''}` : ''
+  const wa = (s.kind === 'code' || s.kind === 'linked') && s.number ? `https://wa.me/${s.number.replace(/\D/g, '')}${s.kind === 'code' ? `?text=${encodeURIComponent(`Hi Shelf Theory! Connect my ${user.role === 'retailer' ? 'store' : 'brand'} account: ${s.code}`)}` : ''}` : ''
   return (
     <Modal title="Connect WhatsApp" onClose={onClose}>
       {s.kind === 'loading' && <p className="muted">Checking your WhatsApp…</p>}
@@ -59,7 +62,7 @@ export function ConnectWhatsApp({ user, onClose }: { user: Account; onClose: () 
       {s.kind === 'code' && (
         <div className="stack" style={{ gap: 14 }}>
           <p>
-            Send this code to the Shelf Theory number on WhatsApp{s.number ? ` (${pretty(s.number.replace(/\D/g, ''))})` : ''}. You only do this once; after that the number stays connected. The code works for 15 minutes.
+            Send this code to the Shelf Theory number on WhatsApp{s.number ? ` (${pretty(s.number.replace(/\D/g, ''))})` : ''}. You only do this once; after that the number stays connected. The code works for 24 hours.
           </p>
           <p style={{ font: '500 36px/1 var(--mono)', letterSpacing: '0.12em' }} aria-label={`Code ${s.code.split('').join(' ')}`}>
             {s.code}

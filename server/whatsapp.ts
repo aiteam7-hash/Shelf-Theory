@@ -1,6 +1,6 @@
 // The Shelf Theory WhatsApp bot (Meta WhatsApp Cloud API). `reply` is pure: a message in, the marketplace changes and the
-// answer out, so it is tested without Meta or Supabase (server/whatsapp.test.ts). api/whatsapp.ts does the I/O.
-import { createHmac, timingSafeEqual } from 'node:crypto'
+// answer out, so it is tested without Meta or Supabase (server/whatsapp.test.ts), and the website's WhatsApp demo
+// (src/workspace/WhatsAppDemo.tsx) runs the same answers in the browser. api/whatsapp.ts does the I/O.
 import type { DB } from '../src/lib/types.js'
 import { byId, parseAssistant, penaltyDays, productOf, returnOpensOn, stockSummary, storeOf, dayInfos } from '../src/lib/logic.js'
 import { addPhoto, recordDamage, recordSale, requestReturn } from '../src/lib/actions.js'
@@ -30,13 +30,6 @@ export interface Outcome {
   changed: boolean
 }
 
-/** Meta signs every webhook body with the app secret (X-Hub-Signature-256: sha256=<hex>). */
-export function signatureOk(raw: string, header: string | null, secret: string): boolean {
-  if (!header?.startsWith('sha256=') || !secret) return false
-  const want = Buffer.from(createHmac('sha256', secret).update(raw, 'utf8').digest('hex'))
-  const got = Buffer.from(header.slice(7))
-  return want.length === got.length && timingSafeEqual(want, got)
-}
 
 export const HELP_STORE = [
   'Shelf Theory assistant for your store.',
@@ -54,7 +47,7 @@ export const HELP_BRAND = [
 ].join('\n')
 
 /** Sent once, when a number is linked; it stays linked from then on. */
-export const connectedText = (role: string, name?: string | null) => `Your WhatsApp is now connected to Shelf Theory${name ? ` for ${name}` : ''}, permanently. You will not be asked for a code again.\n\n${role === 'retailer' ? HELP_STORE : HELP_BRAND}`
+export const connectedText = (role: string, name?: string | null) => `Welcome to Shelf Theory${name ? `, ${name}` : ''}! This WhatsApp is now connected to your ${role === 'retailer' ? 'store' : 'brand'} account, permanently, so you will not be asked for a code again.\n\n${role === 'retailer' ? HELP_STORE : HELP_BRAND}`
 
 const done = (text: string, changed = false, pending: Pending | null = null): Outcome => ({ text, changed, pending: pending ? JSON.stringify(pending) : null })
 const active = (db: DB, link: Link) => db.bookings.filter((b) => b.status === 'active' && (link.role === 'retailer' ? b.storeId === link.store_id : b.supplierId === link.supplier_id))
