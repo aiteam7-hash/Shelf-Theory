@@ -7,6 +7,7 @@ import { addDays, fmtDate, fmtDay, num, pct, rupees, today } from '../lib/format
 import { requestBooking } from '../lib/actions'
 import { ProductPack } from '../art/art'
 import { Planogram } from '../components/Planogram'
+import { PitchCard } from '../components/PitchCard'
 import { Badge, Empty, Stepper, bookingLabel } from '../components/ui'
 import { Photo, ShelfCard, locationKind, nextFree } from '../components/ShelfCard'
 import { shelfPhoto, storePhoto, type PhotoKey } from '../lib/photos'
@@ -422,6 +423,7 @@ function ShelfPage({ id }: { id?: string }) {
             </label>
           )}
           {cta}
+          {isSupplier && viewer && !booking && <PitchCard shelf={shelf} store={store} brand={viewer} product={product ?? null} />}
           <dl className="mk-lines">
             <div>
               <dt>Shelf fee, {shelf.durationDays} days</dt>
