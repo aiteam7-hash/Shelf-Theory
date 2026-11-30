@@ -1,5 +1,5 @@
-import type { DB, Role, Store, StoreTheme } from './types'
-import { nowIso, uid } from './format'
+import type { DB, Role, Store, StoreTheme } from './types.js'
+import { nowIso, uid } from './format.js'
 
 // Accounts are Google identities (Supabase Auth). shortcut: the account list and the workspace data stay in this browser until the tables in supabase/schema.sql are wired.
 export interface Account {
@@ -46,6 +46,8 @@ export interface SignupInput {
   role: 'supplier' | 'retailer'
   business: string
   neighbourhood: string
+  /** WhatsApp number as typed; the welcome message and the one-time link code go here. */
+  phone: string
 }
 export const NEIGHBOURHOODS = ['Indiranagar', 'HSR Layout', 'Koramangala', 'Jayanagar', 'Basavanagudi', 'JP Nagar', 'Whitefield', 'Malleshwaram', 'Rajajinagar', 'Electronic City']
 
@@ -60,7 +62,15 @@ export function validateSignup(i: SignupInput): Partial<Record<keyof SignupInput
   const e: Partial<Record<keyof SignupInput, string>> = {}
   if (!i.business.trim()) e.business = i.role === 'supplier' ? 'Enter your brand name.' : 'Enter your store name.'
   if (i.role === 'retailer' && !i.neighbourhood) e.neighbourhood = 'Choose your neighbourhood.'
+  if (!waNumber(i.phone ?? '')) e.phone = 'Enter the WhatsApp number of this business, e.g. 98450 12345.'
   return e
+}
+
+/** A typed phone as WhatsApp wants it (country code first, digits only): a 10-digit Indian mobile gets 91; '' when it can't be a number. */
+export function waNumber(s: string): string {
+  const d = s.replace(/\D/g, '').replace(/^0+/, '')
+  if (/^[6-9]\d{9}$/.test(d)) return '91' + d
+  return /^\d{11,15}$/.test(d) ? d : ''
 }
 
 // The sign-up answers wait here while the browser is away at Google.

@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { buildSeed } from './seed'
-import { DEMO_ACCOUNTS, createBusiness, findAccount, newAccount, validateSignup, type SignupInput } from './auth'
+import { DEMO_ACCOUNTS, createBusiness, findAccount, newAccount, validateSignup, waNumber, type SignupInput } from './auth'
 
-const input = (o: Partial<SignupInput> = {}): SignupInput => ({ role: 'supplier', business: 'Millet Co', neighbourhood: '', ...o })
+const input = (o: Partial<SignupInput> = {}): SignupInput => ({ role: 'supplier', business: 'Millet Co', neighbourhood: '', phone: '98450 12345', ...o })
 const google = { email: 'Asha@Millet.test', name: 'Asha' }
 
 describe('sign-up validation', () => {
   it('accepts a complete brand sign-up', () => expect(validateSignup(input())).toEqual({}))
   it('needs a business name', () => expect(validateSignup(input({ business: ' ' })).business).toBeTruthy())
   it('requires a neighbourhood for a store', () => expect(validateSignup(input({ role: 'retailer' })).neighbourhood).toBeTruthy())
+  it('requires a WhatsApp number', () => expect(validateSignup(input({ phone: '12345' })).phone).toBeTruthy())
+})
+
+describe('waNumber', () => {
+  it('adds 91 to a 10-digit Indian mobile', () => expect(waNumber('098450 12345')).toBe('919845012345'))
+  it('keeps a number that already has a country code', () => expect(waNumber('+91 98450-12345')).toBe('919845012345'))
+  it('rejects what cannot be a WhatsApp number', () => {
+    expect(waNumber('12345')).toBe('')
+    expect(waNumber('5845012345')).toBe('')
+  })
 })
 
 describe('accounts', () => {

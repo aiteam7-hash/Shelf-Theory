@@ -158,7 +158,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (g: GoogleIdentity, profile: SignupInput | null, admin = false): GoogleResult => {
       const known = findAccount(accounts, g.email)
       if (admin && known?.role !== 'admin') {
-        const a: Account = { ...(known ?? newAccount({ role: 'supplier', business: '', neighbourhood: '' }, g, '')), role: 'admin', supplierId: undefined, storeId: undefined }
+        const a: Account = { ...(known ?? newAccount({ role: 'supplier', business: '', neighbourhood: '', phone: '' }, g, '')), role: 'admin', supplierId: undefined, storeId: undefined }
         const next = [...accounts.filter((x) => x.id !== a.id), a]
         setAccounts(next)
         saveAccounts(next)

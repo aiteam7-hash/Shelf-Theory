@@ -1,11 +1,16 @@
-// Vercel function: the WhatsApp Cloud API webhook (GET verify, POST messages), plus POST ?action=link for the
-// workspace's "Connect WhatsApp" code. Message handling lives in server/whatsapp.ts.
+// Vercel function: the WhatsApp Cloud API webhook (GET verify, POST messages), plus the signed-in actions the website
+// calls: ?action=welcome (sign-up), ?action=link (a code from Connect WhatsApp), ?action=status (is this account linked).
+// Message handling lives in server/whatsapp.ts; sending in server/wa.ts.
 import { createHash, randomInt } from 'node:crypto'
 import { loadDb, saveDb, sb, serviceReady, userFromToken } from '../server/db.js'
-import { cleanPhone, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp.js'
+import { cleanPhone, connectedText, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp.js'
+import { notify, sendText, TEMPLATES, waReady } from '../server/wa.js'
+import { deliver, events } from '../server/notify.js'
+import { waNumber } from '../src/lib/auth.js'
 
 const GRAPH = 'https://graph.facebook.com/v21.0'
 const env = (k: string) => process.env[k] ?? ''
+const send = sendText
 
 // Meta calls this once when the webhook is saved in the app dashboard
 export async function GET(req: Request) {
@@ -16,14 +21,17 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (new URL(req.url).searchParams.get('action') === 'link') return linkCode(req)
+  const action = new URL(req.url).searchParams.get('action')
+  if (action === 'link') return linkCode(req)
+  if (action === 'welcome') return welcome(req)
+  if (action === 'status') return status(req)
   const raw = await req.text()
   // one line per call: Vercel's log view only shows what a function prints
   if (!signatureOk(raw, req.headers.get('x-hub-signature-256'), env('WHATSAPP_APP_SECRET'))) {
     console.warn('whatsapp webhook: bad signature', { signed: req.headers.has('x-hub-signature-256'), secretSet: Boolean(env('WHATSAPP_APP_SECRET')) })
     return new Response('bad signature', { status: 401 })
   }
-  if (!serviceReady() || !env('WHATSAPP_TOKEN') || !env('WHATSAPP_PHONE_NUMBER_ID')) {
+  if (!serviceReady() || !waReady()) {
     console.error('whatsapp webhook: not configured', { service: serviceReady(), token: Boolean(env('WHATSAPP_TOKEN')), phoneId: Boolean(env('WHATSAPP_PHONE_NUMBER_ID')) })
     return new Response('not configured', { status: 503 })
   }
@@ -54,12 +62,16 @@ async function handle(m: any) {
 
   if (!link) {
     const code = text.match(/\b(\d{6})\b/)?.[1]
-    if (!code) return send(phone, 'Welcome to Shelf Theory. To connect this number, open your workspace on shelftheory, choose Connect WhatsApp, and send the 6-digit code shown there.')
+    if (!code) {
+      // signed up with this number but has not replied with the code yet: remind them of it
+      const { data: mine } = await sb().from('wa_codes').select('code').eq('phone', phone).gt('expires_at', new Date().toISOString()).maybeSingle()
+      return send(phone, mine ? `Welcome to Shelf Theory. Reply with your code ${mine.code} to connect this WhatsApp to your account. You only do this once.` : 'Welcome to Shelf Theory. To connect this number, open your workspace on Shelf Theory, choose Connect WhatsApp, and send the 6-digit code shown there. You only do this once.')
+    }
     const { data: row } = await sb().from('wa_codes').select('*').eq('code', code).gt('expires_at', new Date().toISOString()).maybeSingle()
     if (!row) return send(phone, 'That code is not valid or has expired. Make a new one from Connect WhatsApp in your workspace.')
     await sb().from('wa_codes').delete().eq('code', code)
-    await sb().from('wa_links').upsert({ phone, role: row.role, supplier_id: row.supplier_id, store_id: row.store_id, pending: null, linked_at: new Date().toISOString() })
-    return send(phone, `Connected. ${row.role === 'retailer' ? HELP_STORE : HELP_BRAND}`)
+    await sb().from('wa_links').upsert({ phone, role: row.role, supplier_id: row.supplier_id, store_id: row.store_id, name: row.name ?? null, pending: null, linked_at: new Date().toISOString() })
+    return send(phone, connectedText(row.role, row.name))
   }
 
   let incoming: Incoming | null = text ? { text } : null
@@ -67,8 +79,12 @@ async function handle(m: any) {
   if (!incoming) return send(phone, link.role === 'retailer' ? HELP_STORE : HELP_BRAND)
 
   const db = await loadDb()
+  const before = structuredClone(db)
   const out = reply(db, link as Link, incoming)
-  if (out.changed) await saveDb(db)
+  if (out.changed) {
+    await saveDb(db)
+    await deliver(events(before, db))
+  }
   await sb().from('wa_links').update({ pending: out.pending }).eq('phone', phone)
   await send(phone, out.text)
 }
@@ -84,25 +100,65 @@ async function savePhotoFile(mediaId: string, phone: string): Promise<{ url: str
   return { url: sb().storage.from('shelf-photos').getPublicUrl(path).data.publicUrl, hash: createHash('sha256').update(bytes).digest('hex') }
 }
 
-async function send(to: string, body: string) {
-  const r = await fetch(`${GRAPH}/${env('WHATSAPP_PHONE_NUMBER_ID')}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: body.slice(0, 4000) } }),
-  })
-  if (!r.ok) console.error('whatsapp send failed', r.status, await r.text())
-}
-
+type Who = { role: 'supplier' | 'retailer'; supplier_id: string | null; store_id: string | null }
+/** The account a signed-in request speaks for. */
 // shortcut: the server trusts the signed-in user's word for which store or brand is theirs (accounts still live in the browser); check it against public.profiles once the marketplace moves to row-per-record tables
-async function linkCode(req: Request) {
+async function who(req: Request): Promise<{ who: Who; body: any } | Response> {
   if (!serviceReady()) return Response.json({ error: 'not-configured' }, { status: 503 })
   if (!(await userFromToken(req.headers.get('authorization')))) return Response.json({ error: 'sign-in-required' }, { status: 401 })
   const b = await req.json().catch(() => null)
   if (!b || (b.role !== 'supplier' && b.role !== 'retailer') || (b.role === 'supplier' ? !b.supplierId : !b.storeId)) return Response.json({ error: 'bad-request' }, { status: 400 })
+  return { who: { role: b.role, supplier_id: b.role === 'supplier' ? b.supplierId : null, store_id: b.role === 'retailer' ? b.storeId : null }, body: b }
+}
+
+async function newCode(w: Who, extra: { phone?: string; name?: string }, minutes: number) {
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
-  const { error } = await sb()
-    .from('wa_codes')
-    .insert({ code, role: b.role, supplier_id: b.role === 'supplier' ? b.supplierId : null, store_id: b.role === 'retailer' ? b.storeId : null, expires_at: new Date(Date.now() + 15 * 60_000).toISOString() })
-  if (error) return Response.json({ error: 'try-again' }, { status: 500 })
+  const { error } = await sb().from('wa_codes').insert({ code, ...w, phone: extra.phone ?? null, name: extra.name ?? null, expires_at: new Date(Date.now() + minutes * 60_000).toISOString() })
+  return error ? null : code
+}
+
+async function linkedTo(w: Who) {
+  const col = w.role === 'supplier' ? 'supplier_id' : 'store_id'
+  const { data } = await sb().from('wa_links').select('phone, linked_at').eq(col, w.supplier_id ?? w.store_id).limit(1).maybeSingle()
+  return data as { phone: string; linked_at: string } | null
+}
+
+async function linkCode(req: Request) {
+  const r = await who(req)
+  if (r instanceof Response) return r
+  const linked = await linkedTo(r.who)
+  if (linked) return Response.json({ linked: true, phone: linked.phone, number: env('WHATSAPP_DISPLAY_NUMBER') })
+  const code = await newCode(r.who, {}, 15)
+  if (!code) return Response.json({ error: 'try-again' }, { status: 500 })
   return Response.json({ code, number: env('WHATSAPP_DISPLAY_NUMBER') })
+}
+
+async function status(req: Request) {
+  const r = await who(req)
+  if (r instanceof Response) return r
+  const linked = await linkedTo(r.who)
+  return Response.json({ linked: Boolean(linked), phone: linked?.phone ?? null, number: env('WHATSAPP_DISPLAY_NUMBER') })
+}
+
+/** Sign-up: send the welcome, with a one-time code, to the WhatsApp number the account gave. */
+async function welcome(req: Request) {
+  const r = await who(req)
+  if (r instanceof Response) return r
+  const phone = waNumber(String(r.body.phone ?? ''))
+  const name = String(r.body.name ?? '').trim().slice(0, 80) || (r.who.role === 'supplier' ? 'your brand' : 'your store')
+  if (!phone) return Response.json({ error: 'bad-phone' }, { status: 400 })
+  if (!waReady()) return Response.json({ error: 'not-configured' }, { status: 503 })
+  const { data: already } = await sb().from('wa_links').select('phone').eq('phone', phone).maybeSingle()
+  if (already) return Response.json({ linked: true })
+  await sb().from('wa_codes').delete().eq('phone', phone)
+  const code = await newCode(r.who, { phone, name }, 7 * 24 * 60)
+  if (!code) return Response.json({ error: 'try-again' }, { status: 500 })
+  const kind = r.who.role === 'supplier' ? 'brand' : 'store'
+  const sent = await notify(
+    phone,
+    TEMPLATES.welcome,
+    [name, kind, code],
+    `Welcome to Shelf Theory, ${name}! You joined as a ${kind}. To connect this WhatsApp to your account for good, reply with this code: ${code}`,
+  )
+  return Response.json({ sent })
 }

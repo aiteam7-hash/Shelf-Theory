@@ -30,8 +30,23 @@ export function signatureOk(raw: string, header: string | null, secret: string):
   return want.length === got.length && timingSafeEqual(want, got)
 }
 
-export const HELP_STORE = 'Shelf Theory: send a photo of the shelf for today’s evidence, or tell me what sold, e.g. "sold 5 banana chips today". Send STOCK to see what is left.'
-export const HELP_BRAND = 'Shelf Theory: send TRIALS to see how each of your shelves is doing. Alerts about requests, photos and trial ends arrive here too.'
+export const HELP_STORE = [
+  'Shelf Theory assistant for your store.',
+  '• Send a photo of the shelf every evening before 9 pm. Each day without a verified photo adds one day you keep the packs.',
+  '• Tell me what sold, e.g. "sold 5 banana chips today". I check the numbers, then you reply YES.',
+  '• Send STOCK to see sold, left and photo days for each trial.',
+  'Do: keep the packs on the measured shelf, facing out. Don’t: move them, mix brands on that shelf, or send an old photo again.',
+  'New shelf requests and returns are announced here too.',
+].join('\n')
+export const HELP_BRAND = [
+  'Shelf Theory assistant for your brand.',
+  '• Send TRIALS to see sales, stock and verified photo days for each shelf.',
+  '• You hear here when a store accepts your request, when a trial starts, and when a store asks to return packs.',
+  'Do: check the evening photos and answer return requests within 2 days. Don’t: send packs before the store confirms the trial.',
+].join('\n')
+
+/** Sent once, when a number is linked; it stays linked from then on. */
+export const connectedText = (role: string, name?: string | null) => `Your WhatsApp is now connected to Shelf Theory${name ? ` for ${name}` : ''}, permanently. You will not be asked for a code again.\n\n${role === 'retailer' ? HELP_STORE : HELP_BRAND}`
 
 const done = (text: string, changed = false, pending: Pending | null = null): Outcome => ({ text, changed, pending: pending ? JSON.stringify(pending) : null })
 const active = (db: DB, link: Link) => db.bookings.filter((b) => b.status === 'active' && (link.role === 'retailer' ? b.storeId === link.store_id : b.supplierId === link.supplier_id))
@@ -94,8 +109,7 @@ export function reply(db: DB, link: Link, msg: Incoming): Outcome {
   const pending: Pending | null = link.pending ? JSON.parse(link.pending) : null
   if (link.role === 'supplier') {
     if ('photo' in msg) return done('Photos come from the store. Send TRIALS to see yours.')
-    return /^\s*(trials?|stock|status)\b/i.test(msg.text) ? done(stockText(db, link)) : done(HELP_BRAND)
-  }
+    return /^\s*(trials?|stock|status)\b/i.test(msg.text) ? done(stockText(db, link)) : done(HELP_BRAND)  }
 
   // ---- store owner ----
   if ('photo' in msg) {
@@ -114,7 +128,7 @@ export function reply(db: DB, link: Link, msg: Incoming): Outcome {
     if (!id) return done(`Reply with a number from 1 to ${pending.options.length}.`, false, pending)
     return pending.photo ? savePhoto(db, id, pending.photo) : propose(db, link, pending.text!, id)
   }
-  if (/^(help|hi|hello|menu|namaste)$/i.test(t)) return done(HELP_STORE)
+  if (/^(help|hi+|hello|hey|menu|rules|namaste|namaskara)$/i.test(t)) return done(HELP_STORE)
   if (/^(stock|status|trials?)$/i.test(t)) return done(stockText(db, link))
   return propose(db, link, t)
 }

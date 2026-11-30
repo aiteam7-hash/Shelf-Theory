@@ -2,6 +2,7 @@
 // (vite.config.ts) answers the same path from data/db.json instead.
 import { SCHEMA } from '../src/lib/seed.js'
 import { loadDb, saveDb, serviceReady, userFromToken } from '../server/db.js'
+import { deliver, events } from '../server/notify.js'
 
 const MAX_BYTES = 8_000_000
 
@@ -27,6 +28,9 @@ export async function PUT(req: Request) {
     return Response.json({ error: 'bad-json' }, { status: 400 })
   }
   if (db?.schema !== SCHEMA || !Array.isArray(db.bookings) || !Array.isArray(db.stores)) return Response.json({ error: 'bad-shape' }, { status: 400 })
+  // the brand and store hear about requests, approvals and returns on WhatsApp; the old version is read before it is overwritten
+  const before = await loadDb().catch(() => null)
   await saveDb(db)
+  await deliver(events(before, db)).catch((e) => console.error('whatsapp notify failed', e))
   return new Response(null, { status: 204 })
 }

@@ -61,6 +61,20 @@ export async function saveProfile(p: { role: string; business: string; neighbour
   }
 }
 
+/** Asks the server to send the WhatsApp welcome (with the one-time link code) to the number given at sign-up. Best effort. */
+export async function welcomeWhatsApp(a: { role: string; supplierId?: string; storeId?: string }, p: { business: string; phone: string }) {
+  try {
+    const r = await fetch('/api/whatsapp?action=welcome', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      body: JSON.stringify({ role: a.role, supplierId: a.supplierId, storeId: a.storeId, name: p.business, phone: p.phone }),
+    })
+    if (!r.ok) console.warn('whatsapp welcome failed', r.status)
+  } catch (e) {
+    console.warn(e)
+  }
+}
+
 export async function supabaseSignOut() {
   if (!supabaseReady) return
   try {

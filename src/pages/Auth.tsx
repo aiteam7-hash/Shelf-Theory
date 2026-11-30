@@ -5,7 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { DEMO_ACCOUNTS, HOME, NEIGHBOURHOODS, savePending, takePending, validateSignup, type GoogleIdentity, type SignupInput } from '../lib/auth'
-import { currentGoogleUser, googleSignIn, isAdminProfile, saveProfile, supabaseReady } from '../lib/supabase'
+import { currentGoogleUser, googleSignIn, isAdminProfile, saveProfile, supabaseReady, welcomeWhatsApp } from '../lib/supabase'
 import { bookingMoney, byId, matchSuppliers, maxFronts, type BookingMoney } from '../lib/logic'
 import { rupees } from '../lib/format'
 import { PHOTOS, photoSet, photoSrc, storePhoto } from '../lib/photos'
@@ -362,7 +362,7 @@ export function Signup() {
   // back from Google with no account yet: the Google session is live, only the business is missing
   const finishing = sp.get('finish') === '1'
   const form = useRef<HTMLFormElement>(null)
-  const [v, setV] = useState<SignupInput>({ role: sp.get('role') === 'retailer' ? 'retailer' : 'supplier', business: '', neighbourhood: '' })
+  const [v, setV] = useState<SignupInput>({ role: sp.get('role') === 'retailer' ? 'retailer' : 'supplier', business: '', neighbourhood: '', phone: '' })
   const [errors, setErrors] = useState<Partial<Record<keyof SignupInput, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -379,7 +379,10 @@ export function Signup() {
       setBusy(false)
       return setError('Could not create the account.')
     }
-    if (supabaseReady && r.created) void saveProfile(v)
+    if (supabaseReady && r.created) {
+      void saveProfile(v)
+      void welcomeWhatsApp(r.account, v)
+    }
     toast(r.created ? `Welcome to Shelf Theory, ${firstName(g.name)}.` : `Welcome back, ${firstName(g.name)}.`)
     nav(next ?? HOME[r.account.role], { replace: true })
   }
@@ -451,6 +454,10 @@ export function Signup() {
             </motion.div>
           )}
         </AnimatePresence>
+        <Field label="WhatsApp number" error={errors.phone}>
+          {(a) => <input {...a} type="tel" inputMode="tel" value={v.phone} onChange={(e) => set('phone', e.target.value)} autoComplete="tel" placeholder="e.g. 98450 12345" required />}
+        </Field>
+        <p className="au-hint au-hint--field">Must be a WhatsApp number. Shelf Theory sends your welcome, request updates{brand ? '' : ' and photo reminders'} there.</p>
         {error && (
           <p className="au-alert" role="alert">
             {error}
@@ -485,7 +492,10 @@ export function AuthCallback() {
         const profile = takePending()
         const r = signInGoogle(g, profile, await isAdminProfile())
         if (!r.ok) return nav('/signup?finish=1', { replace: true })
-        if (r.created && profile) void saveProfile(profile)
+        if (r.created && profile) {
+          void saveProfile(profile)
+          void welcomeWhatsApp(r.account, profile)
+        }
         toast(r.created ? `Welcome to Shelf Theory, ${firstName(g.name)}.` : `Welcome back, ${firstName(g.name)}.`)
         nav(HOME[r.account.role], { replace: true })
       } catch (e) {
