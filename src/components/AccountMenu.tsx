@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { LayoutDashboard, LogOut, Mic, RotateCcw } from 'lucide-react'
+import { LayoutDashboard, LogOut, MessageCircle, Mic, RotateCcw } from 'lucide-react'
 import { replayOnboarding } from '../onboard/flag'
 import { useStore } from '../lib/store'
 import { cn } from '../lib/utils'
 import { HOME } from '../lib/auth'
+import { ConnectWhatsApp } from './ConnectWhatsApp'
 
 const ROLE: Record<string, string> = { supplier: 'Brand', retailer: 'Store owner', admin: 'Shelf Theory admin' }
 export const initials = (name: string) =>
@@ -20,6 +21,7 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
   const { user, signOut, resetDemo, db } = useStore()
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
+  const [wa, setWa] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -76,6 +78,18 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
                 <Mic size={16} /> Set up with Arjun
               </button>
             )}
+            {(user.role === 'supplier' || user.role === 'retailer') && (
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  setWa(true)
+                }}
+              >
+                <MessageCircle size={16} /> Connect WhatsApp
+              </button>
+            )}
             <button
               role="menuitem"
               type="button"
@@ -100,6 +114,7 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
           </motion.div>
         )}
       </AnimatePresence>
+      {wa && <ConnectWhatsApp user={user} onClose={() => setWa(false)} />}
     </div>
   )
 }

@@ -67,3 +67,14 @@ export async function supabaseSignOut() {
     await (await supabase()).auth.signOut()
   } catch {}
 }
+
+/** The signed-in Google user's token for the server's write endpoints; empty for demo workspaces, which then save in this browser only. */
+export async function authHeader(): Promise<Record<string, string>> {
+  if (!supabaseReady) return {}
+  try {
+    const { data } = await (await supabase()).auth.getSession()
+    return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}
+  } catch {
+    return {}
+  }
+}
