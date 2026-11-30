@@ -74,3 +74,23 @@ describe('server route without a key', () => {
     expect((await runAi({ task: 'detect', payload: { image: 'javascript:alert(1)' } }, 'k')).status).toBe(400)
   })
 })
+
+import { demoListing } from './index'
+import { answer, intentOf } from '../../workspace/AskData'
+describe('demo listing from a file name', () => {
+  it('names and categorises from the file name; tall photos read as pouches', () => {
+    const l = demoListing('ragi-cookies_IMG_2041.jpg', 0.7)
+    expect(l).toMatchObject({ name: 'Ragi Cookies', category: 'Cookies', packWidthCm: 12, packHeightCm: 18 })
+    expect(demoListing('masala-chips.png', 1.4)).toMatchObject({ category: 'Chips', packWidthCm: 15 })
+  })
+})
+describe('ask your data', () => {
+  it('maps questions to intents', () => {
+    expect(intentOf('Which store should I reorder from?')).toBe('reorder')
+    expect(intentOf('what is the weather')).toBeNull()
+  })
+  it('the reorder answer highlights the best sell-through', () => {
+    const a = answer(db, 'sup-crumbly', 'reorder')!
+    expect(a.bars[a.win].value).toBe(Math.max(...a.bars.map((b) => b.value)))
+  })
+})

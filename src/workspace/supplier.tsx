@@ -23,6 +23,8 @@ import { Badge, Empty, Modal, bookingLabel, bookingTone, downscale } from '../co
 import { ProductPack } from '../art/art'
 import { IdCell, Kpi, RowMenu, Thumb, PageHead, QueryThread, Tasks, TrialDetail, WorkspaceShell, WsSheet, evidenceCell, storeThumb } from './shared'
 import { AiLine } from '../components/AiUi'
+import { BannerStudio, DescriptionField, PhotoToListing } from './ProductAI'
+import { AskData } from './AskData'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ByStore, SoldPerDay, Sparkline } from './LazyCharts'
 import { dailySold, trialWindow } from './series'
@@ -120,6 +122,7 @@ function Overview() {
         <Kpi label="Completed trials" value={<Count n={done.length} />} to="/app/supplier/performance" />
         <Kpi label="Shelf fees paid" value={<Rupees paise={bookings.filter((b) => b.paymentId).reduce((a, b) => a + bookingMoney(db, b).netFee, 0)} />} note="net of credits" to="/app/supplier/payments" />
       </div>
+      <AskData />
       <section className="section" aria-labelledby="todo-h">
         <h2 id="todo-h">Needs your attention</h2>
         {decisions.length ? <Tasks items={decisions} /> : <Empty title="Nothing needs you today" action={<Link className="btn quiet" to="/shelves">Find a shelf</Link>}>Book a shelf to start a new trial.</Empty>}
@@ -224,6 +227,7 @@ const PRESETS: Product['art'][] = [
 function Products() {
   const { db, sup } = useMine()
   const [edit, setEdit] = useState<Product | null>(null)
+  const [banner, setBanner] = useState<Product | null>(null)
   const list = db.products.filter((p) => p.supplierId === sup.id)
   const blank = (): Product => ({ id: uid('p'), supplierId: sup.id, name: '', variant: '', category: list[0]?.category ?? 'Snacks', mrpPaise: 9900, proceedsPaise: 7000, costPaise: 4000, packSize: '100 g', packWidthCm: 12, packHeightCm: 17, qtyAvailable: 100, art: PRESETS[0] })
   return (
@@ -251,13 +255,14 @@ function Products() {
                   <TableCell className="mono">{p.packSize}</TableCell>
                   <TableCell className="num">{p.packWidthCm} cm</TableCell>
                   <TableCell className="num">{num(p.qtyAvailable)}</TableCell>
-                  <TableCell className="cell-act"><button className="btn sm quiet" onClick={() => setEdit({ ...p })}>Edit</button></TableCell>
+                  <TableCell className="cell-act"><span className="row" style={{ gap: 6 }}><button className="btn sm quiet" onClick={() => setBanner(p)}>Banner</button><button className="btn sm quiet" onClick={() => setEdit({ ...p })}>Edit</button></span></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
       )}
       <p className="hint" style={{ marginTop: 8 }}>“Your proceeds” is what you receive per pack sold; the store keeps the difference to MRP. Available is stock not yet committed to a trial.</p>
+      {banner && <Modal title={`Shelf banner · ${banner.name}`} onClose={() => setBanner(null)}><BannerStudio product={banner} brand={sup} /></Modal>}
       {edit && <ProductDialog p={edit} isNew={!list.some((x) => x.id === edit.id)} onClose={() => setEdit(null)} />}
     </>
   )
@@ -272,6 +277,7 @@ function ProductDialog({ p, isNew, onClose }: { p: Product; isNew: boolean; onCl
   return (
     <Modal title={isNew ? 'Add product' : `Edit ${p.name}`} onClose={onClose}>
       <div className="stack">
+        <PhotoToListing onFill={(patch) => setV((x) => ({ ...x, ...patch }))} />
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <ProductPack product={v} style={{ width: 88 }} />
           <div className="stack" style={{ flex: 1, minWidth: 200 }}>
@@ -294,6 +300,7 @@ function ProductDialog({ p, isNew, onClose }: { p: Product; isNew: boolean; onCl
           <label className="field"><span>Pack height (cm)</span><input type="number" min="5" max="45" step="0.5" value={v.packHeightCm} onChange={(e) => set('packHeightCm', Number(e.target.value))} /></label>
           <label className="field"><span>Available quantity</span><input type="number" min="0" value={v.qtyAvailable} onChange={(e) => set('qtyAvailable', Math.max(0, Math.floor(Number(e.target.value))))} /></label>
         </div>
+        <DescriptionField product={v} brand={brand} onChange={(t) => set('description', t)} />
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn accent" onClick={() => { const r = run((d) => saveProduct(d, v), 'Product saved.'); if (r.ok) onClose(); else setErr(r.error ?? '') }}>Save product</button>
       </div>
