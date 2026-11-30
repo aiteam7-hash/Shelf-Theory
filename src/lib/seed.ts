@@ -1,5 +1,5 @@
-import type { Assessment, Booking, DB, Photo, Product, Query, ReturnReq, Shelf, StockEntry, Store, Supplier } from './types'
-import { addDays, parse, today } from './format'
+import type { Assessment, Booking, DB, Photo, Product, Query, ReturnReq, Shelf, StockEntry, Store, Supplier } from './types.js'
+import { addDays, parse, today } from './format.js'
 
 export const SCHEMA = 3
 const ts = (date: string, h = 10, m = 30) => {

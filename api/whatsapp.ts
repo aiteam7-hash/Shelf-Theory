@@ -1,8 +1,8 @@
 // Vercel function: the WhatsApp Cloud API webhook (GET verify, POST messages), plus POST ?action=link for the
 // workspace's "Connect WhatsApp" code. Message handling lives in server/whatsapp.ts.
 import { createHash, randomInt } from 'node:crypto'
-import { loadDb, saveDb, sb, serviceReady, userFromToken } from '../server/db'
-import { cleanPhone, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp'
+import { loadDb, saveDb, sb, serviceReady, userFromToken } from '../server/db.js'
+import { cleanPhone, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp.js'
 
 const GRAPH = 'https://graph.facebook.com/v21.0'
 const env = (k: string) => process.env[k] ?? ''

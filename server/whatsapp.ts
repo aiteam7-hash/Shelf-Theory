@@ -1,10 +1,10 @@
 // The Shelf Theory WhatsApp bot (Meta WhatsApp Cloud API). `reply` is pure: a message in, the marketplace changes and the
 // answer out, so it is tested without Meta or Supabase (server/whatsapp.test.ts). api/whatsapp.ts does the I/O.
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { DB } from '../src/lib/types'
-import { byId, parseAssistant, productOf, stockSummary, storeOf, dayInfos } from '../src/lib/logic'
-import { addPhoto, recordDamage, recordSale, requestReturn } from '../src/lib/actions'
-import { fmtDate, today } from '../src/lib/format'
+import type { DB } from '../src/lib/types.js'
+import { byId, parseAssistant, productOf, stockSummary, storeOf, dayInfos } from '../src/lib/logic.js'
+import { addPhoto, recordDamage, recordSale, requestReturn } from '../src/lib/actions.js'
+import { fmtDate, today } from '../src/lib/format.js'
 
 export interface Link {
   phone: string

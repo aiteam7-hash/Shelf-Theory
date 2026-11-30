@@ -1,5 +1,5 @@
-import type { Assessment, Booking, DB, Product, Result, Role, Shelf, StockKind } from './types'
-import { addDays, nowIso, rupees, today, uid, diffDays } from './format'
+import type { Assessment, Booking, DB, Product, Result, Role, Shelf, StockKind } from './types.js'
+import { addDays, nowIso, rupees, today, uid, diffDays } from './format.js'
 import {
   MAX_VISIBLE,
   byId,
@@ -11,7 +11,7 @@ import {
   productOf,
   shelfWindowOk,
   stockSummary,
-} from './logic'
+} from './logic.js'
 
 const fail = (error: string): Result<any> => ({ ok: false, error })
 const ok = <T,>(data?: T): Result<T> => ({ ok: true, data })

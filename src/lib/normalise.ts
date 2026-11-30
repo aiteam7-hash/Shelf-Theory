@@ -1,6 +1,6 @@
-import type { DB } from './types'
-import { SCHEMA } from './seed'
-import { addDays, diffDays, today } from './format'
+import type { DB } from './types.js'
+import { SCHEMA } from './seed.js'
+import { addDays, diffDays, today } from './format.js'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/
 // Keep the demo clock meaningful: when the app is reopened on a later day, shift every date so "today" stays "today".

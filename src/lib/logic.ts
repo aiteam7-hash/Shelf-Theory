@@ -1,5 +1,5 @@
-import type { Booking, DB, Photo, Product, Query, ReturnReq, Shelf, Store, StockKind } from './types'
-import { addDays, dateRange, diffDays, fmtDate, rupees, today } from './format'
+import type { Booking, DB, Photo, Product, Query, ReturnReq, Shelf, Store, StockKind } from './types.js'
+import { addDays, dateRange, diffDays, fmtDate, rupees, today } from './format.js'
 
 /* ---------- lookups ---------- */
 export const byId = <T extends { id: string }>(list: T[], id: string | undefined) => list.find((x) => x.id === id)

@@ -1,5 +1,5 @@
 // Vercel serverless function: POST /api/ai {task, payload}. All logic lives in server/ai.ts.
-import { runAi } from '../server/ai'
+import { runAi } from '../server/ai.js'
 
 export default async function handler(req: { method?: string; body?: unknown }, res: { status(n: number): { json(b: unknown): void } }) {
   // GET: is Gemini connected? (the client asks once, so a missing key never shows up as failed requests)

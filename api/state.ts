@@ -1,7 +1,7 @@
 // Vercel function: GET/PUT /api/state, the shared marketplace in Supabase. In `npm run dev` the Vite middleware
 // (vite.config.ts) answers the same path from data/db.json instead.
-import { SCHEMA } from '../src/lib/seed'
-import { loadDb, saveDb, serviceReady, userFromToken } from '../server/db'
+import { SCHEMA } from '../src/lib/seed.js'
+import { loadDb, saveDb, serviceReady, userFromToken } from '../server/db.js'
 
 const MAX_BYTES = 8_000_000
 

@@ -1,9 +1,9 @@
 // The shared marketplace document in Supabase (public.app_state), read and written only here with the service role key.
 // Used by api/state.ts (the website) and api/whatsapp.ts (the bot), so both see the same shelves, trials, photos and sales.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { DB } from '../src/lib/types'
-import { buildSeed } from '../src/lib/seed'
-import { normalise } from '../src/lib/normalise'
+import type { DB } from '../src/lib/types.js'
+import { buildSeed } from '../src/lib/seed.js'
+import { normalise } from '../src/lib/normalise.js'
 
 const ROW = 'marketplace'
 let client: SupabaseClient | null = null
