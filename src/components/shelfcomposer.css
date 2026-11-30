@@ -1,0 +1,39 @@
+/* The Shelf AI message box (ShelfComposer.tsx): one rounded box with the text, a mic and a round send button. */
+@layer legacy {
+  .scomp { display: flex; flex-direction: column; gap: 4px; }
+  .scomp-box { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 22px; background: var(--paper); border: 1px solid var(--rule); box-shadow: 0 1px 2px rgba(31, 27, 24, .06), 0 8px 24px -14px rgba(31, 27, 24, .35); transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+  .scomp-box:focus-within { border-color: color-mix(in srgb, var(--oxblood) 45%, var(--rule)); box-shadow: 0 0 0 3px color-mix(in srgb, #C9974E 30%, transparent); }
+  .scomp-box > svg { align-self: center; flex: none; color: var(--oxblood); }
+  .scomp textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 160px; padding: 10px 0; border: 0; background: transparent; color: var(--ink); font: 400 16px/1.4 var(--sans); resize: none; overflow-y: auto; }
+  .scomp textarea:focus { outline: none; }
+  .scomp textarea::placeholder { color: var(--muted); }
+  .scomp-mic, .scomp-send { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; transition: transform 140ms ease-out, background-color 150ms ease-out, opacity 150ms ease-out; }
+  .scomp-mic { background: transparent; color: var(--muted); }
+  .scomp-mic:hover { background: var(--surface, rgba(0, 0, 0, .05)); color: var(--ink); }
+  .scomp-send { background: var(--ink); color: #fff; }
+  .scomp-send:disabled { opacity: .3; cursor: default; }
+  .scomp-mic:active, .scomp-send:not(:disabled):active { transform: scale(.92); }
+  .scomp-mic:focus-visible, .scomp-send:focus-visible { outline: 2px solid var(--oxblood); outline-offset: 2px; }
+  /* listening: the mic turns red and three bars move above it */
+  .scomp.is-listening .scomp-mic { background: var(--oxblood); color: #fff; }
+  .scomp.is-listening .scomp-box { border-color: var(--oxblood); }
+  .scomp-wave { position: absolute; bottom: calc(100% + 4px); left: 50%; translate: -50% 0; display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .scomp-wave i { width: 3px; height: 100%; border-radius: 2px; background: var(--oxblood); animation: scomp-wave .8s ease-in-out infinite; transform-origin: bottom; }
+  .scomp-wave i:nth-child(2) { animation-delay: .12s; }
+  .scomp-wave i:nth-child(3) { animation-delay: .24s; }
+  @keyframes scomp-wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+  .scomp-note { min-height: 16px; margin: 0; padding: 0 14px; font: 500 12px/1.3 var(--sans); color: var(--muted); }
+  .scomp-note:empty { min-height: 0; }
+  .scomp.is-listening .scomp-note { color: var(--oxblood); }
+
+  /* dark: the ⌘K box and the hero over a photo */
+  .scomp.is-dark .scomp-note { color: rgba(237, 231, 220, .75); }
+  .sai-ask .scomp-box { background: transparent; border: 0; box-shadow: none; padding-left: 4px; }
+  .sai-ask .scomp textarea { color: #fff; font-size: 17px; }
+  .sai-ask .scomp textarea::placeholder { color: rgba(237, 231, 220, .5); }
+  .sai-ask .scomp-mic { color: rgba(237, 231, 220, .7); }
+  .sai-ask .scomp-mic:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+  .sai-ask .scomp-send { background: #EDE7DC; color: #1F1B18; }
+
+  @media (prefers-reduced-motion: reduce) { .scomp-wave i { animation: none; transform: scaleY(.7); } }
+}

@@ -1,6 +1,6 @@
 // Shelf AI on the public site: the nav orb, the hero prompt that builds a trial plan, the ⌘K Ask box and the
 // assistant bubble. All of them read the brief with planTrial() over the real listings (src/lib/ai/plan.ts).
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Check, MessageCircle, Search, Sparkles, X } from 'lucide-react'
@@ -11,6 +11,7 @@ import { guideIntent, guideReply, spotlight } from '../lib/ai/guide'
 import { rupees } from '../lib/format'
 import { photoSrc, shelfPhoto } from '../lib/photos'
 import { AiLine, ConfidenceBar, TypeText } from './AiUi'
+import { ShelfComposer } from './ShelfComposer'
 import { cn } from '../lib/utils'
 import './shelfai.css'
 
@@ -31,44 +32,18 @@ export function AiOrb({ onClick, label = 'Ask Shelf AI' }: { onClick?: () => voi
   )
 }
 
-/* ---------- typing placeholder ---------- */
-function useTypingPlaceholder(active: boolean) {
-  const reduce = useReducedMotion()
-  const [text, setText] = useState(EXAMPLES[0])
-  useEffect(() => {
-    if (!active || reduce) return setText(EXAMPLES[0])
-    let i = 0
-    let n = 0
-    let back = false
-    let id = 0
-    const tick = () => {
-      const full = EXAMPLES[i]
-      n += back ? -2 : 1
-      setText(full.slice(0, Math.max(0, n)))
-      if (!back && n >= full.length) return void (id = window.setTimeout(() => ((back = true), tick()), 1600))
-      if (back && n <= 0) {
-        back = false
-        i = (i + 1) % EXAMPLES.length
-      }
-      id = window.setTimeout(tick, back ? 18 : 45)
-    }
-    id = window.setTimeout(tick, 600)
-    return () => window.clearTimeout(id)
-  }, [active, reduce])
-  return text
-}
-
 /* ---------- plan builder: the hero prompt ---------- */
 type Stage = 'idle' | 'working' | 'done'
 
 /** Runs a brief: the activity log ticks through real steps, then the plan cards appear one after another. */
 function useRunPlan() {
-  const { db } = useStore()
+  const { db, lang } = useStore()
   const reduce = useReducedMotion()
   const [stage, setStage] = useState<Stage>('idle')
   const [plan, setPlan] = useState<TrialPlan | null>(null)
   const [ticks, setTicks] = useState(0)
   const run = async (text: string) => {
+    if (!isEnglish(lang)) text = await translateOne(text, { code: 'to-en', name: 'English' })
     const p = planTrial(db, text)
     setPlan(p)
     setTicks(0)
@@ -203,44 +178,63 @@ function PlanCards({ plan, compact = false }: { plan: TrialPlan; compact?: boole
   )
 }
 
+/** The hero prompt, as a chat: each brief stays in the thread with its plan, and the box moves under it for the next one. */
 export function PlanBuilder() {
+  const reduce = useReducedMotion()
   const [text, setText] = useState('')
-  const [focus, setFocus] = useState(false)
-  const placeholder = useTypingPlaceholder(!focus && !text)
+  const [past, setPast] = useState<{ q: string; plan: TrialPlan }[]>([])
+  const [asked, setAsked] = useState('')
   const { stage, plan, ticks, run } = useRunPlan()
-  const submit = (e?: FormEvent, t = text) => {
-    e?.preventDefault()
-    const q = t.trim() || EXAMPLES[0]
-    setText(q)
-    void run(q)
+  const log = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
+  }, [past.length, ticks, stage, reduce])
+  const send = (t: string) => {
+    if (stage === 'working') return
+    if (stage === 'done' && plan) setPast((l) => [...l, { q: asked, plan }])
+    setAsked(t)
+    setText('')
+    void run(t)
   }
   return (
     <div className="sai-builder">
-      <form className="sai-prompt" onSubmit={submit} role="search">
-        <Sparkles size={18} className="sai-prompt-ic" aria-hidden />
-        <label className="sr-only" htmlFor="sai-q">Describe your product, budget and area</label>
-        <input id="sai-q" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} placeholder={placeholder} autoComplete="off" />
-        <button type="submit" className="sai-go" aria-label="Build my trial plan" disabled={stage === 'working'}>
-          <ArrowRight size={18} aria-hidden />
-        </button>
-      </form>
+      {stage !== 'idle' && (
+        <motion.div className="sai-out sai-thread" ref={log} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} aria-live="polite">
+          {past.map((t, i) => (
+            <div key={i} className="sai-turn">
+              <p className="sai-msg you">{t.q}</p>
+              <div className="sai-msg ai">
+                <p className="sai-turn-sum">{t.plan.summary}</p>
+                <PlanCards plan={t.plan} compact />
+              </div>
+            </div>
+          ))}
+          {plan && (
+            <div className="sai-turn">
+              <p className="sai-msg you">{asked}</p>
+              <div className="sai-msg ai">
+                <ActivityLog steps={plan.steps} ticks={ticks} done={stage === 'done'} />
+                {stage === 'done' && (
+                  <>
+                    <TypeText className="sai-turn-sum" text={plan.summary} />
+                    <PlanCards plan={plan} />
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
+      <ShelfComposer value={text} onChange={setText} onSend={send} busy={stage === 'working'} lead={<Sparkles size={18} aria-hidden />} placeholder={stage === 'idle' ? `Type or speak: ${EXAMPLES[0]}` : 'Ask a follow-up: another area, budget or product…'} label="Describe your product, budget and area" />
       {stage === 'idle' && (
         <ul className="sai-suggest" aria-label="Try">
           {EXAMPLES.slice(0, 3).map((x) => (
             <li key={x}>
-              <button type="button" onClick={() => submit(undefined, x)}>{x}</button>
+              <button type="button" onClick={() => send(x)}>{x}</button>
             </li>
           ))}
         </ul>
       )}
-      <AnimatePresence>
-        {stage !== 'idle' && plan && (
-          <motion.div className="sai-out" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <ActivityLog steps={plan.steps} ticks={ticks} done={stage === 'done'} />
-            {stage === 'done' && <PlanCards plan={plan} />}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   )
 }
@@ -252,7 +246,6 @@ export function AskPalette() {
   const loc = useLocation()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const input = useRef<HTMLInputElement>(null)
   const { stage, plan, ticks, run, reset } = useRunPlan()
   useEffect(() => {
     const onAsk = (e: Event) => {
@@ -278,26 +271,16 @@ export function AskPalette() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc.pathname])
-  useEffect(() => {
-    if (open) window.setTimeout(() => input.current?.focus(), 30)
-  }, [open])
   useEffect(() => setOpen(false), [loc.pathname, loc.search])
   return (
     <AnimatePresence>
       {open && (
         <motion.div className="sai-ask-back" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <motion.div className="sai-ask" role="dialog" aria-modal="true" aria-label="Ask Shelf AI" initial={{ y: -12, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: -8, opacity: 0 }} transition={{ duration: 0.2, ease: EASE }}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (text.trim()) void run(text.trim())
-              }}
-              className="sai-ask-in"
-            >
-              <Search size={18} aria-hidden />
-              <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask anything: find a shelf under 10k near Indiranagar" aria-label="Ask Shelf AI" />
+            <div className="sai-ask-in">
+              <ShelfComposer tone="dark" value={text} onChange={setText} onSend={(t) => void run(t)} busy={stage === 'working'} autoFocus lead={<Search size={18} aria-hidden />} placeholder="Ask or speak: find a shelf under 10k near Indiranagar" label="Ask Shelf AI" />
               <kbd>esc</kbd>
-            </form>
+            </div>
             {stage === 'idle' && (
               <ul className="sai-ask-sug">
                 {EXAMPLES.map((x) => (
@@ -435,18 +418,7 @@ export function AssistantBubble() {
                 ))}
               </ul>
             )}
-            <form
-              className="sai-in"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void ask(text)
-              }}
-            >
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Brand, product, budget, area…" aria-label="Message Shelf AI" />
-              <button type="submit" aria-label="Send" disabled={!text.trim() || busy}>
-                <ArrowRight size={16} aria-hidden />
-              </button>
-            </form>
+            <ShelfComposer className="sai-in" value={text} onChange={setText} onSend={(t) => void ask(t)} busy={busy} placeholder="Type or speak your brief…" />
             <p className="sai-powered">Powered by Shelf AI</p>
           </motion.div>
         )}

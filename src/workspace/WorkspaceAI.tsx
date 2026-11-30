@@ -1,9 +1,9 @@
 // Shelf AI inside a workspace (brand and store): answers from the account's own trials, photos, stock and returns, and
 // for "how do I…" questions circles the place to click (src/lib/ai/guide.ts). Shown as a panel on the home page and as
 // the chat bubble on every workspace page.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowRight, MessageCircle, X } from 'lucide-react'
+import { MessageCircle, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { isEnglish, translateOne } from '../lib/i18n'
 import { write } from '../lib/ai'
@@ -12,6 +12,7 @@ import { quickAnswer, SUGGEST, workspaceFacts, type WsRole } from '../lib/ai/wor
 import { answer, intentOf } from './AskData'
 import { AiOrb } from '../components/ShelfAI'
 import { TypeText } from '../components/AiUi'
+import { ShelfComposer } from '../components/ShelfComposer'
 import { cn } from '../lib/utils'
 import '../components/shelfai.css'
 import './askdata.css'
@@ -90,11 +91,6 @@ function Chat({ role, id, onGuide, compact = false }: { role: WsRole; id: string
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
   }, [msgs, busy, reduce])
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    void ask(text)
-    setText('')
-  }
   return (
     <>
       <div className={cn('sai-msgs', compact && 'is-compact')} ref={log} aria-live="polite">
@@ -120,12 +116,18 @@ function Chat({ role, id, onGuide, compact = false }: { role: WsRole; id: string
           ))}
         </ul>
       )}
-      <form className="sai-in" onSubmit={submit}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={role === 'supplier' ? 'Ask about your trials, or where something is…' : 'Ask about today, sales, returns…'} aria-label="Message Shelf AI" />
-        <button type="submit" aria-label="Send" disabled={!text.trim() || busy}>
-          <ArrowRight size={16} aria-hidden />
-        </button>
-      </form>
+      <ShelfComposer
+        className="sai-in"
+        value={text}
+        onChange={setText}
+        onSend={(t) => {
+          void ask(t)
+          setText('')
+        }}
+        busy={busy}
+        autoFocus={!compact}
+        placeholder={role === 'supplier' ? 'Ask or speak about your trials…' : 'Ask or speak about today…'}
+      />
     </>
   )
 }
