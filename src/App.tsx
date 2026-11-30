@@ -142,8 +142,8 @@ function FooterLinks() {
           <h3>Brands</h3>
           <ul>
             <li><Link to="/shelves">Open shelves</Link></li>
-            <li><Link to="/#fit">What fits on a shelf</Link></li>
-            <li><Link to="/#trial">The trial page</Link></li>
+            <li><Link to="/#plan">Get a trial plan</Link></li>
+            <li><Link to="/#trial">How a trial works</Link></li>
           </ul>
         </nav>
         <nav className="site-f__col" aria-label="For stores">
@@ -192,7 +192,10 @@ function SiteFooter() {
         </div>
       </footer>
     )
-  const open = db.shelves.filter((s) => s.status === 'open').sort((a, b) => a.feePaise - b.feePaise)[0]
+  const openShelves = db.shelves.filter((s) => s.status === 'open')
+  const open = [...openShelves].sort((a, b) => a.feePaise - b.feePaise)[0]
+  // the neighbourhoods with a shelf open right now, from the stores' own listings
+  const hoods = [...new Set(openShelves.map((s) => db.stores.find((st) => st.id === s.storeId)?.neighbourhood).filter(Boolean))] as string[]
   return (
     <footer className="closing site-f site-f--close" id="contact" aria-labelledby="close-h">
       <div className="wrap">
@@ -200,14 +203,32 @@ function SiteFooter() {
           <div className="closing__head">
             <div>
               <h2 id="close-h">Put your pack on a Bengaluru shelf</h2>
-              {open && <p>Open shelves from {rupees(open.feePaise)} for {open.durationDays} days.</p>}
+              {open && (
+                <p>
+                  {openShelves.length} shelves open now, from {rupees(open.feePaise)} for {open.durationDays} days.
+                </p>
+              )}
             </div>
-            {user ? (
-              <Link className="btn btn--primary btn--lg" to={HOME[user.role]}>Open workspace</Link>
-            ) : (
-              <Link className="btn btn--primary btn--lg" to={MAIN_ACTION.to}>{MAIN_ACTION.label}</Link>
-            )}
+            <div className="closing__actions">
+              {user ? (
+                <Link className="btn btn--primary btn--lg" to={HOME[user.role]}>Open workspace</Link>
+              ) : (
+                <>
+                  <Link className="btn btn--primary btn--lg" to={MAIN_ACTION.to}>{MAIN_ACTION.label}</Link>
+                  <Link className="btn btn--line btn--lg" to="/signup?role=retailer">List your shelf</Link>
+                </>
+              )}
+            </div>
           </div>
+          {hoods.length > 0 && (
+            <ul className="closing__hoods" aria-label="Neighbourhoods with open shelves">
+              {hoods.map((h) => (
+                <li key={h}>
+                  <Link to={`/shelves?q=${encodeURIComponent(h)}`}>{h}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="closing__word" aria-hidden="true">Shelf Theory</p>
         </div>
         <div className="closing__links">
