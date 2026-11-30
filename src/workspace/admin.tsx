@@ -329,7 +329,7 @@ function Photos() {
   const list = db.photos.filter((p) => p.assessment.outcome !== 'visible').sort((a, b) => (a.assessment.origin === 'manual' ? 1 : 0) - (b.assessment.origin === 'manual' ? 1 : 0) || b.ts.localeCompare(a.ts))
   return (
     <>
-      <PageHead title="Photo review" sub="Uploads wait here for a manual check because no vision provider is configured." />
+      <PageHead title="Photo review" sub="Photos Gemini could not confirm, or every upload while Gemini is not connected, wait here for a manual check." />
       {!list.length ? <Empty title="Nothing to review">New shelf photos that need a check appear here.</Empty> : (
         <div className="stack">{list.map((p) => { const b = byId(db.bookings, p.bookingId)!; return (
           <section className="panel review-item" key={p.id}>

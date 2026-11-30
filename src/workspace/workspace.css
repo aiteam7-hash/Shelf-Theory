@@ -394,4 +394,21 @@
     .ws-nav-foot { border-top-color: rgba(255, 255, 255, .08); }
     .ws-count { background: var(--oxblood); color: #fff; }
   }
+
+  /* ---------- live photo scan ---------- */
+  .ws .drop.is-over { border-color: var(--oxblood); background: color-mix(in srgb, var(--oxblood) 6%, var(--ws-head)); }
+  .ws .scan { position: relative; display: block; height: 100%; max-width: 100%; overflow: hidden; }
+  .ws .drop .scan img { width: 100%; height: 100%; object-fit: fill; display: block; }
+  .ws .scan-sweep { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 0%, rgba(63, 185, 122, 0) 40%, rgba(63, 185, 122, .35) 50%, rgba(63, 185, 122, 0) 60%, transparent 100%); background-size: 100% 220%; animation: scan-sweep 1.3s linear infinite; }
+  .ws .scan-sweep::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 28px), repeating-linear-gradient(0deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 28px); }
+  @keyframes scan-sweep { from { background-position: 0 120%; } to { background-position: 0 -120%; } }
+  .ws .scan-status { position: absolute; left: 10px; bottom: 10px; padding: 5px 10px; border-radius: 999px; background: rgba(20, 17, 14, .7); color: #fff; font: 500 12px/1 var(--sans); }
+  .ws .scan-box { position: absolute; border: 2px solid #3FB97A; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); transform-origin: 50% 50%; }
+  .ws .scan-tag { position: absolute; left: -2px; bottom: 100%; margin-bottom: 2px; padding: 2px 5px; border-radius: 3px; background: #3FB97A; color: #0E2A1C; font: 600 10px/1.2 var(--sans); white-space: nowrap; max-width: calc(100% + 4px); overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+  .ws .scan-tag b { font-family: var(--mono); font-weight: 500; }
+  .ws .scan-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .ws .scan-chips li { padding: 6px 11px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); font: 500 13px/1 var(--sans); }
+  .ws .scan-chips li.warn { background: var(--warn-bg); color: var(--warn); }
+  .ws .scan-chips li.demo { background: var(--surface); color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .ws .scan-sweep { animation: none; background-position: 0 50%; } }
 }

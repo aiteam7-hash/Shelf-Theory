@@ -113,7 +113,7 @@ export type PhotoOutcome = 'visible' | 'needs_clearer' | 'needs_review' | 'await
 export interface Assessment {
   outcome: PhotoOutcome
   reason: string
-  origin: 'sample' | 'checks' | 'manual'
+  origin: 'sample' | 'checks' | 'manual' | 'ai'
 }
 
 export interface Photo {

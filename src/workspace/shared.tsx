@@ -30,6 +30,7 @@ import { cn } from '../lib/utils'
 import { Badge, Modal, Stepper, bookingLabel, bookingTone, dayTone, downscale, originLabel, outcomeLabel, outcomeTone } from '../components/ui'
 import { PhotoView, ProductPack } from '../art/art'
 import { Onboarding } from '../onboard/Onboarding'
+import { detectPacks, type Ai, type Detection } from '../lib/ai'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -319,20 +320,64 @@ async function makeDemoPhoto(db: DB, b: Booking): Promise<File> {
 }
 
 /* ---------- photo upload (retailer) ---------- */
+/** The chosen photo with a scanning sweep, then each detected pack boxed one by one with its label and confidence. */
+function ScanView({ src, scan }: { src: string; scan: Ai<Detection> | 'scanning' | null }) {
+  const reduce = useReducedMotion()
+  const [ratio, setRatio] = useState(4 / 3)
+  const packs = scan && scan !== 'scanning' ? scan.data.packs : []
+  return (
+    <span className="scan" style={{ aspectRatio: ratio }}>
+      <img className="fade-in" src={src} alt="Selected shelf photo" onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 4 / 3)} />
+      {scan === 'scanning' && <span className="scan-sweep" aria-hidden="true" />}
+      {scan === 'scanning' && <span className="scan-status" role="status">Scanning the shelf…</span>}
+      {packs.map((p, i) => (
+        <motion.span
+          key={i}
+          className="scan-box"
+          style={{ left: `${p.box[0] * 100}%`, top: `${p.box[1] * 100}%`, width: `${p.box[2] * 100}%`, height: `${p.box[3] * 100}%` }}
+          initial={reduce ? false : { opacity: 0, scale: 1.25 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.28, delay: reduce ? 0 : i * 0.09, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <span className="scan-tag" title={`${p.label}, ${Math.round(p.confidence * 100)}% confident`}>
+            <b>{Math.round(p.confidence * 100)}%</b> {p.label}
+          </span>
+        </motion.span>
+      ))}
+    </span>
+  )
+}
+
 export function PhotoDialog({ booking, date, onClose, onSaved }: { booking: Booking; date: string; onClose: () => void; onSaved?: (photoId: string) => void }) {
   const { db, run } = useStore()
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [scan, setScan] = useState<Ai<Detection> | 'scanning' | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const scanId = useRef(0)
   const input = useRef<HTMLInputElement>(null)
-  const pick = (f?: File | null) => {
+  const product = productOf(db, booking)
+  const shelf = shelfOf(db, booking)
+  const pick = async (f?: File | null) => {
     if (!f) return
     if (!f.type.startsWith('image/')) return setError('Choose an image file.')
     setError('')
     setFile(f)
     setPreview(URL.createObjectURL(f))
+    // scan as soon as a photo is chosen; a newer pick wins over a slower earlier scan
+    const id = ++scanId.current
+    setScan('scanning')
+    try {
+      const { url } = await downscale(f)
+      const r = await detectPacks(url, { seed: `${booking.id}-${f.size}`, productName: product.name, flavours: [product.name], expected: booking.facings, fullPct: Math.round(((booking.facings * product.packWidthCm) / shelf.widthCm) * 100) })
+      if (id === scanId.current) setScan(r)
+    } catch {
+      if (id === scanId.current) setScan(null)
+    }
   }
+  const taken = file ? new Date(file.lastModified).toISOString().slice(0, 10) : ''
   const save = async () => {
     if (!file || busy) return
     setBusy(true)
@@ -344,7 +389,12 @@ export function PhotoDialog({ booking, date, onClose, onSaved }: { booking: Book
       if (dup) assessment = { outcome: 'needs_review', reason: `This exact file was already submitted for ${fmtDate(dup.date)}.`, origin: 'checks' }
       else if (bright < 40) assessment = { outcome: 'needs_clearer', reason: 'The photo is too dark to assess the shelf.', origin: 'checks' }
       else if (sharp < 25) assessment = { outcome: 'needs_clearer', reason: 'The photo looks blurred. Hold steady and retake it.', origin: 'checks' }
-      else assessment = { outcome: 'awaiting', reason: 'Saved. No vision provider is configured, so product and section checks wait for an admin review.', origin: 'checks' }
+      // only a real vision result decides; demo boxes are placed from the booking, so those still wait for an admin
+      else if (scan && scan !== 'scanning' && scan.source === 'gemini')
+        assessment = scan.data.packs.length
+          ? { outcome: 'visible', reason: `${scan.data.packs.length} packs seen, shelf about ${scan.data.fullPct}% full.${scan.data.note ? ' ' + scan.data.note : ''}`, origin: 'ai' }
+          : { outcome: 'needs_review', reason: `No ${product.name} packs found in the photo.`, origin: 'ai' }
+      else assessment = { outcome: 'awaiting', reason: 'Saved. Gemini is not connected, so product and section checks wait for an admin review.', origin: 'checks' }
       const r = run((d) => addPhoto(d, { bookingId: booking.id, imageUrl: url, hash, date, assessment }), 'Photo saved to the dated evidence log.')
       if (r.ok) {
         onSaved?.(r.data!)
@@ -363,21 +413,47 @@ export function PhotoDialog({ booking, date, onClose, onSaved }: { booking: Book
       </p>
       <input ref={input} type="file" accept="image/*" capture="environment" className="sr" id="photo-file" onChange={(e) => pick(e.target.files?.[0])} />
       <div className="stack">
-        <div className="drop">
-          {preview ? <img className="fade-in" src={preview} alt="Selected shelf photo" /> : <span className="muted">No photo selected</span>}
+        <div
+          className={cn('drop', dragging && 'is-over')}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragging(false)
+            void pick(e.dataTransfer.files?.[0])
+          }}
+        >
+          {preview ? <ScanView src={preview} scan={scan} /> : <span className="muted">Drop a shelf photo here, or take one</span>}
         </div>
+        {scan && scan !== 'scanning' && (
+          <ul className="scan-chips" aria-live="polite">
+            {[
+              `${scan.data.packs.length} packs visible`,
+              `Shelf ${scan.data.fullPct}% full`,
+              taken === today() ? 'Photo taken today' : `Photo taken ${fmtDate(taken)}`,
+              scan.source === 'demo' ? 'Demo detection' : 'Gemini vision',
+            ].map((t, i) => (
+              <motion.li key={t} className={cn(i === 2 && taken !== today() && 'warn', i === 3 && scan.source === 'demo' && 'demo')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, delay: 0.3 + scan.data.packs.length * 0.09 + i * 0.1 }}>
+                {t}
+              </motion.li>
+            ))}
+          </ul>
+        )}
         <div className="row">
           <label htmlFor="photo-file" className="btn" tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), input.current?.click())} data-autofocus>
             <Camera size={16} aria-hidden /> Take or choose photo
           </label>
-          <button type="button" className="btn quiet" onClick={async () => pick(await makeDemoPhoto(db, booking))}>
+          <button type="button" className="btn quiet" onClick={async () => void pick(await makeDemoPhoto(db, booking))}>
             Use a demo photo
           </button>
         </div>
         {error && <p className="err" role="alert">{error}</p>}
         <p className="hint">The photo is stored against this booking, product and date. It shows the shelf at the moment of capture, not how long the packs stayed.</p>
-        <button className="btn accent" disabled={!file || busy} onClick={save}>
-          {busy ? 'Checking photo…' : 'Save photo'}
+        <button className="btn accent" disabled={!file || busy || scan === 'scanning'} onClick={save}>
+          {busy ? 'Checking photo…' : scan === 'scanning' ? 'Scanning…' : 'Save photo'}
         </button>
       </div>
     </Modal>

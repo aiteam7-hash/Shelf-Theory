@@ -34,8 +34,8 @@ export const outcomeLabel: Record<PhotoOutcome, string> = {
 }
 export const outcomeTone = (o: PhotoOutcome) => (({ visible: 'ok', needs_clearer: 'warn', needs_review: 'warn', awaiting: 'info' }) as const)[o]
 
-export function originLabel(o: 'sample' | 'checks' | 'manual') {
-  return o === 'sample' ? 'Sample assessment (seeded, not a live model)' : o === 'manual' ? 'Reviewed by admin' : 'Automatic image checks (no vision model configured)'
+export function originLabel(o: 'sample' | 'checks' | 'manual' | 'ai') {
+  return o === 'sample' ? 'Sample assessment (seeded demo data)' : o === 'manual' ? 'Reviewed by admin' : o === 'ai' ? 'Checked by Gemini vision' : 'Automatic image checks (brightness, blur, duplicates)'
 }
 
 /** Accessible modal with focus trap, Esc to close and focus return. */
