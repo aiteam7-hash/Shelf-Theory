@@ -31,6 +31,7 @@ import { Badge, Modal, Stepper, bookingLabel, bookingTone, dayTone, downscale, o
 import { PhotoView, ProductPack } from '../art/art'
 import { Onboarding } from '../onboard/Onboarding'
 import { detectPacks, type Ai, type Detection } from '../lib/ai'
+import { AiLine } from '../components/AiUi'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -479,6 +480,16 @@ export function QueryThread({ q, role }: { q: Query; role: Role }) {
           <span className="mono">{fmtDay(q.date)}</span> · {productOf(db, b).name} · {storeOf(db, b).name}
         </span>
       </div>
+      {q.messages.length > 0 && (
+        <div className="dispute-sum">
+          <span className="dispute-sum-h">Summary</span>
+          <AiLine
+            kind="dispute"
+            facts={`Query about ${productOf(db, b).name} at ${storeOf(db, b).name} for ${fmtDay(q.date)}; status ${q.status}. Messages: ${q.messages.map((m) => `${who[m.by]}: ${m.text}`).join(' | ')}${q.resolution ? `. Resolved: ${q.resolution.action}, ${q.resolution.reason}` : ''}`}
+            fallback={`${who[q.messages[0].by]} raised ${fmtDay(q.date)}: "${q.messages[0].text}"${q.messages.length > 1 ? ` Latest from ${who[q.messages.at(-1)!.by]}: "${q.messages.at(-1)!.text}"` : ''}${q.resolution ? ` Resolved with a ${q.resolution.action}.` : ' Still open.'}`}
+          />
+        </div>
+      )}
       <ol className="thread">
         {q.messages.map((m, i) => {
           const ph = m.photoId ? byId(db.photos, m.photoId) : undefined

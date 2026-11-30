@@ -435,4 +435,8 @@
   .ws .tag-ai { background: var(--info-bg); color: var(--info); }
   .ws .tag-demo { background: var(--surface); color: var(--muted); }
   @media (prefers-reduced-motion: reduce) { .ws .voice-wave span { transition: none; } .ws .voice-wave.is-thinking span { animation: none; transform: scaleY(.3); } }
+
+  .ws .dispute-sum { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--ws-head); border: 1px solid var(--ws-line); font-size: 14px; }
+  .ws .dispute-sum-h { display: block; margin-bottom: 2px; font: 500 11.5px/1.4 var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .ws .strong { font-weight: 600; }
 }

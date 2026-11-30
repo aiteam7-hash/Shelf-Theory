@@ -22,6 +22,7 @@ import { ackReturn, confirmReturn, saveProduct } from '../lib/actions'
 import { Badge, Empty, Modal, bookingLabel, bookingTone, downscale } from '../components/ui'
 import { ProductPack } from '../art/art'
 import { IdCell, Kpi, RowMenu, Thumb, PageHead, QueryThread, Tasks, TrialDetail, WorkspaceShell, WsSheet, evidenceCell, storeThumb } from './shared'
+import { AiLine } from '../components/AiUi'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ByStore, SoldPerDay, Sparkline } from './LazyCharts'
 import { dailySold, trialWindow } from './series'
@@ -361,12 +362,12 @@ function Performance() {
               <ul className="rows flat">
                 {insights.map((i) => (
                   <li key={i.id} className="insight">
-                    <span>{i.text}</span>
+                    <AiLine kind="insight" facts={i.text} fallback={i.text} />
                     <button type="button" className="link" onClick={() => { setHl(i.bookingIds); document.getElementById('perf-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>Show rows</button>
                   </li>
                 ))}
               </ul>
-              <p className="hint" style={{ marginTop: 10 }}>Written by rules from recorded figures, not a live model. Patterns are about stores and neighbourhoods; no shopper data is recorded.</p>
+              <p className="hint" style={{ marginTop: 10 }}>Every figure comes from the recorded sales and photos; Gemini rewrites the wording when it is connected. Patterns are about stores and neighbourhoods; no shopper data is recorded.</p>
             </section>
           </div>
           {daily && (

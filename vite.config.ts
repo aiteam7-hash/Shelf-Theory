@@ -58,7 +58,12 @@ function persist(): Plugin {
 // POST /api/ai in dev and preview, the same handler the Vercel function uses (api/ai.ts)
 function ai(): Plugin {
   const handler = (req: any, res: any, next: () => void) => {
-    if (req.url !== '/api/ai' || req.method !== 'POST') return next()
+    if (req.url !== '/api/ai') return next()
+    if (req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json')
+      return res.end(JSON.stringify({ ready: !!process.env.GEMINI_API_KEY }))
+    }
+    if (req.method !== 'POST') return next()
     const chunks: Buffer[] = []
     req.on('data', (c: Buffer) => chunks.push(c))
     req.on('end', async () => {

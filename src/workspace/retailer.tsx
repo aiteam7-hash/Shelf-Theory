@@ -29,6 +29,7 @@ import { earningsByTrial, earningsOverTime } from './series'
 import { Count, Rupees } from './Figure'
 import { StoreShelfCard, greeting } from './LiveShelves'
 import { VoiceInput, type Heard } from './VoiceInput'
+import { AiLine, TypeText } from '../components/AiUi'
 import type { Booking, Shelf } from '../lib/types'
 
 export default function RetailerApp() {
@@ -172,10 +173,10 @@ function Assistant() {
       {done && <div className="callout ok" style={{ marginTop: 14 }} role="status"><b>{done}</b> {sup && <>{sup.name} sees it in their workspace now.</>}</div>}
       {plan && (
         <div className="proposal" role="region" aria-label="Proposed changes">
-          {plan.kind === 'error' && <p className="err">{plan.message}</p>}
+          {plan.kind === 'error' && <TypeText className="err" text={plan.message} />}
           {plan.kind === 'ask' && (
             <div className="stack">
-              <p><b>{plan.message}</b></p>
+              <TypeText className="strong" text={plan.message} />
               <div className="row">{plan.options!.map((o) => <button key={o.bookingId} className="btn quiet" onClick={() => ask(text, o.bookingId)}>{o.label}</button>)}</div>
             </div>
           )}
@@ -428,7 +429,7 @@ function MyShelves() {
                   {s.wanted && <p>{s.wanted}</p>}
                   {s.status === 'open' && (
                     <div className="stack">
-                      <h3 className="sub-h">Suggested brands <span className="muted">· rule-based match</span></h3>
+                      <h3 className="sub-h">Suggested brands <span className="muted">· matched on category, fit, stock, fee and area</span></h3>
                       {matches.length ? (
                         <ul className="rows">
                           {matches.map((m) => {
@@ -437,7 +438,7 @@ function MyShelves() {
                             const invited = db.invites.some((i) => i.shelfId === s.id && i.supplierId === sup.id)
                             return (
                               <li className="row-item" key={m.supplierId}>
-                                <IdCell k={productThumb(p)} title={<>{sup.name} · {p.name} <Badge tone="info">{m.score}% match</Badge></>} sub={m.reasons.join(' · ')} />
+                                <IdCell k={productThumb(p)} title={<>{sup.name} · {p.name} <Badge tone="info">{m.score}% match</Badge></>} sub={<AiLine kind="match" facts={`Brand ${sup.name}, product ${p.name}, shelf ${s.title || s.location} at ${s.widthCm} cm. Reasons: ${m.reasons.join('; ')}.`} fallback={m.reasons.join(' · ')} />} />
                                 <span className="row" style={{ gap: 8 }}><Link className="btn sm quiet" to={`/suppliers/${sup.id}`}>Storefront</Link>{invited ? <Badge tone="info">Invited</Badge> : <InviteBtn shelfId={s.id} supplierId={sup.id} />}</span>
                               </li>
                             )

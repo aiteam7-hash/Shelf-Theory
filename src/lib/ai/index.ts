@@ -15,14 +15,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** Demo answers wait a little, like a real model would, so the live UI behaves the same. */
 const think = (min = 450, max = 1100) => sleep(min + Math.random() * (max - min))
 
-// once the server says there is no key, stop asking for the rest of the visit
-let noKey = false
+// asked once per visit, shared by every caller: is Gemini connected on the server?
+let ready: Promise<boolean> | null = null
+export const aiReady = () =>
+  (ready ??= fetch('/api/ai', { signal: AbortSignal.timeout(8000) })
+    .then((r) => (r.ok ? r.json() : { ready: false }))
+    .then((j: { ready?: boolean }) => !!j.ready)
+    .catch(() => false))
 
 async function call<T>(task: 'detect' | 'understand' | 'write', payload: object): Promise<T | null> {
-  if (noKey) return null
+  if (!(await aiReady())) return null
   try {
     const res = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, payload }), signal: AbortSignal.timeout(25_000) })
-    if (res.status === 503) noKey = true
     return res.ok ? ((await res.json()) as T) : null
   } catch {
     return null
