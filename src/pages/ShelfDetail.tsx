@@ -49,6 +49,8 @@ export function PlacementStudio({
   extra?: React.ReactNode
 }) {
   const product = products.find((p) => p.id === value.productId) ?? null
+  // each press replays the fall into the shelf's real slots (this product, these facings)
+  const [drop, setDrop] = useState(0)
   const fitOf = (p: Product) => Math.min(MAX_VISIBLE, maxFronts(shelf.widthCm, p.packWidthCm))
   const fit = product ? fitOf(product) : 0
   const facings = Math.min(value.facings, fit || 1)
@@ -69,8 +71,13 @@ export function PlacementStudio({
   return (
     <div className="mk-studio">
       <div className="mk-board">
-        <Planogram widthCm={shelf.widthCm} product={product} facings={facings} />
+        <Planogram widthCm={shelf.widthCm} product={product} facings={facings} drop={drop || undefined} />
       </div>
+      {product && fit > 0 && (
+        <button type="button" className="btn accent mk-preview" onClick={() => setDrop((d) => d + 1)}>
+          {locked ? 'Replay the placement' : 'Preview on shelf'}
+        </button>
+      )}
       {locked ? (
         <p className="mk-fine">{product ? `${facings} packs of ${product.name} on show. This placement is saved with the booking.` : 'This placement is saved with the booking.'}</p>
       ) : products.length === 0 ? (

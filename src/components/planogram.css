@@ -3,7 +3,8 @@
   .planogram.is-dark { --pg-ink: #F8F5EF; --pg-muted: rgba(248, 245, 239, .62); --pg-line: rgba(248, 245, 239, .2); }
   .pg-stage { position: relative; width: 100%; max-height: 320px; }
   .pg-row { position: absolute; inset: 0 0 12px 0; display: flex; align-items: flex-end; }
-  .pg-pack { flex: none; display: flex; align-items: flex-end; padding: 0 1px; filter: drop-shadow(0 6px 6px rgba(31, 27, 24, .18)); }
+  .pg-pack { position: relative; flex: none; display: flex; align-items: flex-end; padding: 0 1px; filter: drop-shadow(0 6px 6px rgba(31, 27, 24, .18)); }
+  .pg-contact { position: absolute; left: 8%; right: 8%; bottom: -3px; height: 6px; border-radius: 50%; background: rgba(31, 27, 24, .35); filter: blur(2px); transform-origin: 50% 50%; pointer-events: none; }
   .pg-free { flex: 1 1 auto; align-self: stretch; display: grid; place-items: center; border: 1.5px dashed var(--pg-line); border-bottom: 0; border-radius: 6px 6px 0 0;
     background: repeating-linear-gradient(135deg, transparent 0 9px, color-mix(in srgb, var(--oxblood) 10%, transparent) 9px 10px); }
   .pg-free span { font: 500 12px/1 var(--mono); color: var(--oxblood); background: color-mix(in srgb, var(--paper) 88%, transparent); padding: 5px 7px; border-radius: 4px; white-space: nowrap; }

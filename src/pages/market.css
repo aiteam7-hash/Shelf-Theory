@@ -84,6 +84,7 @@
   .mk-a-info > .mk-sec + .mk-sec { margin-top: 40px; }
 
   .mk-studio { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+  .mk-preview { align-self: flex-start; }
   .mk-board { padding: 28px 24px 16px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); }
   /* the key under the board already says "N cm free"; drop the in-board label when its gap is too narrow to hold it */
   .mk-board .pg-free { container-type: inline-size; }
