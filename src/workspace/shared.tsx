@@ -31,7 +31,7 @@ import { Badge, Modal, Stepper, bookingLabel, bookingTone, dayTone, downscale, o
 import { PhotoView, ProductPack } from '../art/art'
 import { Onboarding } from '../onboard/Onboarding'
 import { detectPacks, type Ai, type Detection } from '../lib/ai'
-import { AiLine } from '../components/AiUi'
+import { AiLine, ConfidenceBar } from '../components/AiUi'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -451,6 +451,9 @@ export function PhotoDialog({ booking, date, onClose, onSaved }: { booking: Book
             Use a demo photo
           </button>
         </div>
+        {scan && scan !== 'scanning' && scan.data.packs.length > 0 && (
+          <ConfidenceBar label="Detection confidence" value={scan.data.packs.reduce((a, p) => a + p.confidence, 0) / scan.data.packs.length} />
+        )}
         {error && <p className="err" role="alert">{error}</p>}
         <p className="hint">The photo is stored against this booking, product and date. It shows the shelf at the moment of capture, not how long the packs stayed.</p>
         <button className="btn accent" disabled={!file || busy || scan === 'scanning'} onClick={save}>

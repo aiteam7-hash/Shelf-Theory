@@ -15,6 +15,7 @@ const BARS = 28
 export interface Heard {
   said: string
   command: string
+  confidence: number
   lang: Lang
   source: Source
 }
@@ -90,7 +91,7 @@ export function VoiceInput({ products, onCommand }: { products: string[]; onComm
     setState('thinking')
     const r = await understand(said, lang, products)
     setState('idle')
-    onCommand({ said, command: r.data.command, lang, source: r.source })
+    onCommand({ said, command: r.data.command, confidence: r.data.confidence, lang, source: r.source })
   }
 
   if (!canListen())

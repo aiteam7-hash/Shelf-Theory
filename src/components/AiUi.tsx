@@ -47,7 +47,7 @@ export function ConfidenceBar({ value, label = 'Confidence', className }: { valu
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100)
   const tone = pct >= 75 ? 'ok' : pct >= 50 ? 'warn' : 'bad'
   return (
-    <div className={cn('ai-conf', className)} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}>
+    <span className={cn('ai-conf', className)} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}>
       <span className="ai-conf-label">{label}</span>
       <span className="ai-conf-track">
         <motion.span
@@ -60,7 +60,7 @@ export function ConfidenceBar({ value, label = 'Confidence', className }: { valu
         />
       </span>
       <span className="ai-conf-pct">{pct}%</span>
-    </div>
+    </span>
   )
 }
 
