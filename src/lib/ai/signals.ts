@@ -108,7 +108,7 @@ export interface Alert {
 
 /** What needs attention today across one brand's or one store's running trials. */
 export function anomalies(db: DB, who: { supplierId?: string; storeId?: string }, now = today()): Alert[] {
-  const mine = db.bookings.filter((b) => b.status === 'active' && (who.supplierId ? b.supplierId === who.supplierId : b.storeId === who.storeId))
+  const mine = db.bookings.filter((b) => b.status === 'active' && (who.supplierId ? b.supplierId === who.supplierId : who.storeId ? b.storeId === who.storeId : true))
   const out: Alert[] = []
   for (const b of mine) {
     const store = storeOf(db, b).name

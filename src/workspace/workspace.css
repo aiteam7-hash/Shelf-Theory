@@ -441,4 +441,8 @@
   .ws .strong { font-weight: 600; }
   .ws .voice-heard .voice-conf { margin-top: 6px; max-width: 320px; }
   .ws .idcell .ai-conf { margin-top: 6px; max-width: 260px; }
+  .ws .trial-ai { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+  .ws .trial-ai > :only-child { grid-column: 1 / -1; }
+  @media (max-width: 960px) { .ws .trial-ai { grid-template-columns: minmax(0, 1fr); } }
+  .ws .compare { margin-bottom: 16px; }
 }

@@ -32,6 +32,7 @@ import { PhotoView, ProductPack } from '../art/art'
 import { Onboarding } from '../onboard/Onboarding'
 import { detectPacks, type Ai, type Detection } from '../lib/ai'
 import { AiLine, ConfidenceBar } from '../components/AiUi'
+import { AlertBell, HealthRing, PhotoCompare, RenewCard, isEnding } from './Insights'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -139,6 +140,7 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
             </TooltipTrigger>
             <TooltipContent sideOffset={6}>Pages, trials, stores, shelves and products</TooltipContent>
           </Tooltip>
+          {(role === 'supplier' || role === 'retailer' || role === 'admin') && <AlertBell role={role} />}
           <AccountMenu showName />
         </header>
         <main className="ws-main" id="main">
@@ -637,6 +639,7 @@ export function TrialDetail({ booking, role }: { booking: Booking; role: Role })
             <span className="mono">{fmtDate(booking.startDate)} – {fmtDate(booking.endDate)}</span>
             <span>{bookingPhase(db, booking)}</span>
           </>
+
         }
         actions={
           <>
@@ -648,6 +651,16 @@ export function TrialDetail({ booking, role }: { booking: Booking; role: Role })
           </>
         }
       />
+
+      {live && (
+        <div className="trial-ai">
+          <section className="panel trial-health" aria-label="Trial health">
+            <HealthRing booking={booking} size={72} withReason />
+          </section>
+          {isEnding(booking) && <RenewCard booking={booking} />}
+        </div>
+      )}
+      <PhotoCompare booking={booking} />
 
       <dl className="facts">
         <div><dt>{role === 'supplier' ? 'Store' : 'Brand'}</dt><dd>{role === 'supplier' ? store.name : sup.name}</dd></div>

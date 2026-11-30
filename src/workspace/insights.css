@@ -1,0 +1,71 @@
+@layer legacy {
+  /* ---------- health ring: two half-discs rotate inside clipped halves ---------- */
+  .hr { display: inline-flex; align-items: center; gap: 8px; --hr: var(--ok); }
+  .hr.warn { --hr: var(--warn); }
+  .hr.bad { --hr: var(--bad); }
+  .hr.with-reason { display: flex; align-items: flex-start; gap: 14px; }
+  .hr-ring { position: relative; flex: none; border-radius: 50%; background: var(--surface); }
+  .hr-half { position: absolute; inset: 0; overflow: hidden; }
+  .hr-right { clip-path: inset(0 0 0 50%); }
+  .hr-left { clip-path: inset(0 50% 0 0); }
+  .hr-half i { position: absolute; inset: 0; border-radius: 50%; }
+  /* each disc is coloured on one half; rotating it sweeps that colour into its clipped side */
+  .hr-right i { background: linear-gradient(90deg, transparent 50%, var(--hr) 50%); transform: rotate(-180deg); }
+  .hr-left i { background: linear-gradient(90deg, var(--hr) 50%, transparent 50%); transform: rotate(-180deg); }
+  .hr-hole { position: absolute; inset: 14%; display: grid; place-items: center; border-radius: 50%; background: var(--paper); }
+  .hr-hole b { font: 600 15px/1 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .hr-label { font: 500 12.5px/1.2 var(--sans); color: var(--hr); }
+  .hr-text { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .hr-text > b { font-size: 15px; color: var(--hr); text-transform: none; }
+
+  /* ---------- renew ---------- */
+  .renew { display: flex; flex-direction: column; gap: 12px; border-left: 3px solid var(--ok); }
+  .renew.is-wait { border-left-color: var(--warn); }
+  .renew-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .renew-kicker { font: 500 12px/1.4 var(--sans); color: var(--muted); }
+  .renew h3 { font: 500 18px/1.25 var(--display); letter-spacing: -.01em; }
+  .spark { position: relative; flex: none; width: 160px; height: 40px; overflow: hidden; }
+  .spark svg { width: 100%; height: 100%; display: block; }
+  .spark-line { fill: none; stroke: var(--oxblood); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .spark-area { fill: color-mix(in srgb, var(--oxblood) 12%, transparent); stroke: none; }
+  .spark-cover { position: absolute; inset: 0; background: var(--paper); }
+
+  /* ---------- before / after ---------- */
+  .compare { display: flex; flex-direction: column; gap: 12px; }
+  .compare-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .compare-pick select { min-height: 36px; }
+  .compare-stage { position: relative; border-radius: var(--radius); overflow: hidden; touch-action: pan-y; }
+  .compare-img { display: block; width: 100%; }
+  .compare-before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+  .compare-handle { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); pointer-events: none; }
+  .compare-handle::after { content: '⟷'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--ink); font-size: 14px; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+  .compare-tag { position: absolute; top: 10px; padding: 4px 8px; border-radius: 999px; background: rgba(20, 17, 14, .7); color: #fff; font: 500 12px/1 var(--sans); pointer-events: none; }
+  .compare-tag.l { left: 10px; }
+  .compare-tag.r { right: 10px; }
+  .compare-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+  .compare-range:focus-visible + * { outline: none; }
+  .compare-stage:focus-within { outline: 2px solid var(--oxblood); outline-offset: 2px; }
+  .compare-diff { align-self: flex-start; padding: 6px 12px; border-radius: 999px; font: 500 14px/1.2 var(--sans); }
+  .compare-diff.down { background: var(--info-bg); color: var(--info); }
+  .compare-diff.up { background: var(--warn-bg); color: var(--warn); }
+
+  /* ---------- alert bell ---------- */
+  .bell { position: relative; }
+  .bell-btn { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--ws-line, var(--rule)); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink); cursor: pointer; }
+  .bell-btn:hover { background: var(--ws-head, var(--ivory)); }
+  .bell-n { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; background: var(--oxblood); color: #fff; font: 600 11px/1 var(--mono); }
+  .bell-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(360px, calc(100vw - 24px)); padding: 12px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--rule); box-shadow: 0 2px 4px rgba(31, 27, 24, .08), 0 24px 48px -20px rgba(31, 27, 24, .45); }
+  .bell-h { font: 600 13px/1 var(--sans); margin-bottom: 8px; }
+  .bell-empty { font-size: 14px; color: var(--muted); }
+  .bell-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+  .bell-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; font-size: 13.5px; line-height: 1.4; background: var(--ivory); }
+  .bell-item:hover { background: var(--surface); }
+  .bell-kind { flex: none; padding: 2px 7px; border-radius: 999px; font: 600 11px/1.4 var(--sans); background: var(--surface); color: var(--muted); }
+  .bell-item.photo .bell-kind, .bell-item.dispute .bell-kind { background: var(--bad-bg); color: var(--bad); }
+  .bell-item.stock .bell-kind { background: var(--warn-bg); color: var(--warn); }
+  .bell-item.ending .bell-kind { background: var(--info-bg); color: var(--info); }
+
+  @media (max-width: 640px) { .renew-h { flex-direction: column; } .spark { width: 100%; } }
+  /* phones: the panel spans the screen instead of hanging off the left edge */
+  @media (max-width: 640px) { .bell-pop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
+}

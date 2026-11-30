@@ -6,6 +6,7 @@ import { fmtDate, rupees } from '../lib/format'
 import { TrialCycle } from '../components/TrialCycle'
 import { Planogram } from '../components/Planogram'
 import { Badge, bookingLabel, bookingTone } from '../components/ui'
+import { HealthRing } from './Insights'
 import { ShelfPhoto } from './shared'
 
 export const greeting = () => {
@@ -48,7 +49,7 @@ export function PlacementCard({ booking, to }: { booking: Booking; to: string })
             <h3><Link to={to}>{product.name}</Link></h3>
             <p className="hint">{store.name}, {store.neighbourhood}</p>
           </div>
-          <Badge tone={bookingTone(booking.status)}>{bookingLabel[booking.status]}</Badge>
+          {booking.status === 'active' ? <HealthRing booking={booking} size={48} /> : <Badge tone={bookingTone(booking.status)}>{bookingLabel[booking.status]}</Badge>}
         </div>
         <Planogram widthCm={shelf.widthCm} product={product} facings={booking.facings} />
         <TrialCycle db={db} booking={booking} compact />
@@ -76,7 +77,7 @@ export function StoreShelfCard({ shelf }: { shelf: Shelf }) {
             <h3>{shelf.title || shelf.location}</h3>
             <p className="hint"><span className="mono">{shelf.widthCm} cm</span> · <span className="mono">{rupees(shelf.feePaise)}</span> for {shelf.durationDays} days</p>
           </div>
-          {live ? <Badge tone={live.status === 'active' ? 'ok' : 'info'}>{live.status === 'active' ? 'Live trial' : 'Awaiting stock'}</Badge> : <Badge tone={shelf.status === 'paused' ? 'neutral' : 'info'}>{shelf.status === 'paused' ? 'Paused' : 'Open'}</Badge>}
+          {live?.status === 'active' ? <HealthRing booking={live} size={48} /> : live ? <Badge tone="info">Awaiting stock</Badge> : <Badge tone={shelf.status === 'paused' ? 'neutral' : 'info'}>{shelf.status === 'paused' ? 'Paused' : 'Open'}</Badge>}
         </div>
         <Planogram widthCm={shelf.widthCm} product={product} facings={live?.facings ?? 0} />
         {live && product ? (
