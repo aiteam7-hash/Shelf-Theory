@@ -49,11 +49,17 @@ const TEXTS = [
   ['EST. 1987', 'Funnel Sans Medium 40', SANS], // 15 shop sign corner
 ]
 const AW = 4096
-const AH = 2048
+const AH = 4096
+// real photographs printed in each pack's window (the site's photo set, public/photos)
+const PHOTO_KEYS = ['banana-chips', 'cookie-tray', 'bakery-tray', 'namkeen-bowls', 'namkeen-scoop', 'chips-bowl']
 async function buildAtlas() {
   const pieces = []
   for (const [t, font, file] of TEXTS) {
     const { data, info } = await sharp({ text: { text: `<span foreground="#FFFFFF">${t}</span>`, font, fontfile: file, rgba: true, dpi: 150 } }).raw().toBuffer({ resolveWithObject: true })
+    pieces.push({ data, w: info.width, h: info.height })
+  }
+  for (const k of PHOTO_KEYS) {
+    const { data, info } = await sharp(`public/photos/${k}.webp`).resize(720, 720, { fit: 'cover', position: 'attention' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
     pieces.push({ data, w: info.width, h: info.height })
   }
   // shelf-pack into rows, 24 px gutters so mips never bleed between entries
@@ -157,8 +163,8 @@ struct P {
   pc1: array<vec4f, 6>,     // accent rgb, half w
   pc2: array<vec4f, 6>,     // ink rgb, half h
   pl: array<vec4f, 6>,      // name id, sub id, rest x, shelf y
-  rects: array<vec4f, 16>,  // atlas x, y, w, h
-  aspects: array<vec4f, 4>, // text aspect ratios, 4 per vec4
+  rects: array<vec4f, 24>,  // atlas x, y, w, h (16 texts, then 6 photos)
+  aspects: array<vec4f, 6>, // text aspect ratios, 4 per vec4
 }
 @group(0) @binding(0) var<uniform> p: P;
 `
@@ -235,7 +241,7 @@ fn pack(i: i32, w: vec2f, pw: f32) -> Hit {
     if (ty == 2 && q.y < -hh + 0.045) { d = max(d, -q.y - (hh - teeth)); }
     // pillow shading: darker toward the edges, so it reads as filled, without bending the outline
     let nx = q.x / hw;
-    shade = 0.78 + 0.32 * (1.0 - nx * nx);
+    shade = 0.9 + 0.1 * (1.0 - nx * nx);
   }
   let cov = fill(d, pw) * st.w;
   if (cov <= 0.0) { return out; }
@@ -254,16 +260,38 @@ fn pack(i: i32, w: vec2f, pw: f32) -> Hit {
   c = mix(c, nameCol, nameA);
   let subA = text(i32(p.pl[i].y), q, vec2f(0.0, -hh * 0.12), hh * 0.075, hw * 1.6, pw);
   c = mix(c, subCol, subA * 0.95);
-  // product illustration: a few golden rounds (chips, cookies) in the lower third
-  for (var k = 0; k < 3; k++) {
-    let fk = f32(k);
-    let cc = vec2f((fk - 1.0) * hw * 0.42, -hh * 0.55 + sin(fk * 2.1) * 0.02);
-    let dd = length(q - cc) - hw * 0.17;
-    c = mix(c, mix(acc, vec3f(0.95, 0.8, 0.45), 0.45) * (0.85 + 0.2 * noise(q * 90.0 + fk)), fill(dd, pw) * 0.9);
+  // a window of real product photography, as real snack packs print it
+  let winC = vec2f(0.0, -hh * 0.5);
+  let winH = vec2f(hw * 0.8, hh * 0.33);
+  let winD = sdRound(q - winC, winH, 0.025);
+  if (winD < pw * 2.0) {
+    let r = p.rects[i32(p.pl[i].z)];
+    let ph = vec2f((q.x - winC.x) / (2.0 * winH.x) + 0.5, 0.5 - (q.y - winC.y) / (2.0 * winH.x));
+    let pix = textureSampleGrad(atlas, smp, r.xy + clamp(ph, vec2f(0.0), vec2f(1.0)) * r.zw, vec2f(pw / (2.0 * winH.x) * r.z, 0.0), vec2f(0.0, pw / (2.0 * winH.x) * r.w)).rgb;
+    c = mix(c, mix(acc, vec3f(1.0), 0.3), fill(winD - 0.006, pw));
+    c = mix(c, pix * 1.05, fill(winD, pw));
   }
+  // material: wrinkled film on pouches and packets, matte card on the box, lit from the upper left
+  let k = select(vec2f(6.5, 3.8), vec2f(3.0, 3.0), ty == 1);
+  let e = 0.004;
+  let hgt = fbm(q * k + f32(i) * 13.0);
+  let hx = fbm((q + vec2f(e, 0.0)) * k + f32(i) * 13.0) - hgt;
+  let hy = fbm((q + vec2f(0.0, e)) * k + f32(i) * 13.0) - hgt;
+  let amp = select(0.05, 0.012, ty == 1);
+  // crinkles bunch up next to the heat seals
+  let sealNear = smoothstep(hh * 0.62, hh * 0.95, abs(q.y)) * f32(ty != 1);
+  let crink = (noise(vec2f(q.x * 140.0, q.y * 18.0)) - 0.5) * sealNear * 0.9;
+  var nrm = normalize(vec3f(-hx / e * amp + crink - select(0.0, (q.x / hw) * 0.55, ty != 1), -hy / e * amp, 1.0));
+  let L = normalize(vec3f(-0.45, 0.65, 0.75));
+  let diff = 0.72 + 0.4 * max(dot(nrm, L), 0.0);
+  let H = normalize(L + vec3f(0.0, 0.0, 1.0));
+  let specPow = select(42.0, 12.0, ty == 1);
+  let spec = pow(max(dot(nrm, H), 0.0), specPow) * select(0.34, 0.05, ty == 1);
+  c = c * diff + vec3f(1.0, 0.95, 0.86) * spec;
+  // soft ambient occlusion toward the bottom and the edges
+  c *= 0.82 + 0.18 * smoothstep(-hh, -hh * 0.6, q.y);
   // foil sheen: a fixed diagonal highlight, plus the macro light sweep on the hero pack
   let diag = q.x * 0.6 + q.y;
-  c += vec3f(1.0, 0.95, 0.85) * 0.10 * smoothstep(0.06, 0.0, abs(diag - hh * 0.35)) * f32(ty != 1);
   if (i == 0) {
     let sweepPos = mix(-hh * 1.6, hh * 1.6, p.ph2.z);
     c += vec3f(1.0, 0.9, 0.7) * 0.85 * smoothstep(0.09, 0.0, abs(diag - sweepPos)) * step(0.001, p.ph2.z) * step(p.ph2.z, 0.999);
@@ -374,6 +402,7 @@ fn pack(i: i32, w: vec2f, pw: f32) -> Hit {
   let fc = vec2f(0.0, 0.0);
   let inside = sdBox(w - fc, frameOuter);
   // back panel, appears with the frame
+  if (inside < 0.02) { coc = 0.0; }
   if (inside < 0.0) {
     let panel = wood(w * vec2f(0.4, 1.0), vec3f(0.17, 0.12, 0.09)) * (0.55 + 0.5 * smoothstep(-1.2, 1.2, w.y));
     col = mix(col, panel + vec3f(1.0, 0.8, 0.5) * 0.12 * beam, smoothstep(0.55, 1.0, p.ph.x));
@@ -402,9 +431,12 @@ fn pack(i: i32, w: vec2f, pw: f32) -> Hit {
     let bq = w - vec2f(off, by - 0.035);
     let bd = sdBox(bq, vec2f(1.06, 0.035));
     if (k > 0.0) {
-      let woodC = wood(w - vec2f(off, 0.0), vec3f(0.48, 0.32, 0.19));
-      var bc = woodC * (0.85 + 0.35 * smoothstep(-0.035, 0.035, bq.y));
-      bc += BRASS_HI * 0.7 * smoothstep(0.006, 0.0, abs(bq.y - 0.033));     // front lip catches the light
+      let woodC = wood(w - vec2f(off, 0.0), vec3f(0.36, 0.22, 0.12));
+      var bc = woodC * (0.7 + 0.45 * smoothstep(-0.035, 0.035, bq.y));
+      // varnish: a broad soft highlight along the board and a bright chamfer on the front edge
+      bc += vec3f(1.0, 0.85, 0.6) * 0.10 * smoothstep(0.6, 0.0, abs(w.x - off + 0.3));
+      bc += vec3f(1.0, 0.86, 0.62) * 0.55 * smoothstep(0.005, 0.0, abs(bq.y - 0.032));
+      bc *= 0.94 + 0.06 * step(0.985, noise(vec2f((w.x - off) * 90.0, w.y * 4.0)));  // fine scratches
       col = mix(col, bc, fill(bd, pw));
       col = mix(col, vec3f(0.0), 0.35 * fill(sdBox(bq + vec2f(0.0, 0.055), vec2f(1.0, 0.02)), pw * 6.0)); // shadow under
     }
@@ -425,7 +457,16 @@ fn pack(i: i32, w: vec2f, pw: f32) -> Hit {
     col = mix(col, plate, fill(sd, pw) * sa);
   }
 
-  // packs, each with a contact shadow on its board
+  // packs cast a soft shadow on the panel behind them
+  for (var i = 0; i < 6; i++) {
+    let st = p.packs[i];
+    if (st.w > 0.0) {
+      let sq = rot2(w - st.xy - vec2f(0.045, -0.03), st.z);
+      let sdS = sdRound(sq, vec2f(p.pc1[i].w, p.pc2[i].w), 0.04);
+      col *= 1.0 - 0.38 * smoothstep(0.07, -0.03, sdS) * st.w;
+    }
+  }
+  // and a contact shadow on their board
   for (var i = 0; i < 6; i++) {
     let st = p.packs[i];
     if (st.w > 0.0) {
@@ -525,7 +566,7 @@ const sceneT = target(gpu, { size: [W, H], format: 'rgba16float' })
 const outT = target(gpu, { size: [W, H], format: 'rgba8unorm' })
 
 const aspects = rects.map((r) => r[4])
-while (aspects.length < 16) aspects.push(1)
+while (aspects.length < 24) aspects.push(1)
 const uniformsAt = (i) => {
   const t = i / FPS
   const s = state(t)
@@ -539,9 +580,9 @@ const uniformsAt = (i) => {
     pc0: PACKS.map((p) => [...p.body, p.type]),
     pc1: PACKS.map((p) => [...p.acc, p.hw]),
     pc2: PACKS.map((p) => [...p.ink, p.hh]),
-    pl: PACKS.map((p) => [p.name, p.sub, p.x, SHELF_Y[p.s]]),
-    rects: [...rects.map((r) => r.slice(0, 4)), ...Array.from({ length: 16 - rects.length }, () => [0, 0, 0, 0])],
-    aspects: [0, 1, 2, 3].map((k) => aspects.slice(k * 4, k * 4 + 4)),
+    pl: PACKS.map((p, i) => [p.name, p.sub, TEXTS.length + i, SHELF_Y[p.s]]),
+    rects: [...rects.map((r) => r.slice(0, 4)), ...Array.from({ length: 24 - rects.length }, () => [0, 0, 0, 0])],
+    aspects: [0, 1, 2, 3, 4, 5].map((k) => aspects.slice(k * 4, k * 4 + 4)),
   }
 }
 const sceneFx = effect(gpu, prepareShader(SCENE), { label: 'scene', set: { p: uniformsAt(0), atlas: atlasTex, smp: smpTrilinear } })
