@@ -54,14 +54,19 @@ node scripts/bake-thumbhash.mjs   # src/lib/thumbhashes.ts
 
 Run both after adding or replacing a photo in `public/photos`.
 
+## AI (Gemini)
+
+Everything AI goes through one module, `src/lib/ai`. Set `GEMINI_API_KEY` (server-side, no `VITE_` prefix) in `.env.local` for local dev and in Vercel → Project → Settings → Environment Variables, then redeploy. Calls go through `/api/ai` (`api/ai.ts` on Vercel, the same `server/ai.ts` in the dev server), so the key never reaches the browser. Optional `GEMINI_MODEL` (default `gemini-2.5-flash`). Without a key, or if a call fails, the demo results are used and labelled.
+
 ## Live vs simulated
 
 | Area | Status |
 | --- | --- |
 | Checkout and receipts | Simulated. No gateway, no real money. |
-| Retailer assistant | Rule-based parser, validated against recorded stock. No LLM. Always asks for confirmation. |
-| Supplier matching, performance insights | Deterministic rules from recorded figures. |
-| Photo assessment of new uploads | No vision provider. Real checks only for duplicate file, darkness and blur; otherwise "Awaiting review" for admin to decide. |
+| Retailer assistant | Speak (English, Hindi, Kannada) or type. Gemini turns speech into a command when connected; otherwise a keyword table does. Every proposal is checked against recorded stock and needs Approve before anything is written. |
+| Match scores, trial health, renew forecasts, alerts, photo differences | Computed from the recorded listings, stock ledger, photos and queries (`src/lib/ai/signals.ts`). The same with or without Gemini. |
+| Insights, match explanations, dispute summaries, pitches | Written by Gemini from the recorded facts when connected; otherwise a sentence built from the same facts. Each is tagged **Gemini** or **Demo**. |
+| Photo detection on new uploads | Gemini vision boxes each pack and decides the assessment when connected. Without it, demo boxes are placed from the booking (labelled "Demo detection") and the photo waits for admin review. Duplicate, darkness and blur checks always run. |
 | Seeded photo assessments | Labelled "Sample assessment". |
 | Store and shelf imagery | Real photographs, 2048 px (Wikimedia Commons stand-ins, credited at `/credits`) until stores upload their own. Pack art is drawn in code. |
 

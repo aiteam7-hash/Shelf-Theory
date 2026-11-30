@@ -1,13 +1,11 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet'
 import { useStore } from '../lib/store'
 import { byId } from '../lib/logic'
-import { rupees } from '../lib/format'
 import { matchScore } from '../lib/ai'
 import type { Shelf, Store } from '../lib/types'
-import { AiLine, ConfidenceBar } from './AiUi'
+
+const MatchDrawer = lazy(() => import('./MatchDrawer'))
 import './matchbadge.css'
 
 /**
@@ -18,6 +16,7 @@ export function MatchBadge({ shelf, store }: { shelf: Shelf; store: Store }) {
   const { db, user } = useStore()
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
   const mine = user?.role === 'supplier' ? user.supplierId : undefined
   const m = useMemo(() => matchScore(db, shelf, mine), [db, shelf, mine])
   const product = byId(db.products, m.productId)
@@ -27,7 +26,10 @@ export function MatchBadge({ shelf, store }: { shelf: Shelf; store: Store }) {
       <motion.button
         type="button"
         className="mb-badge"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpened(true)
+          setOpen(true)
+        }}
         aria-label={`${m.score} match for ${who}. Show why`}
         initial={reduce ? false : { opacity: 0, scale: 0.8 }}
         whileInView={{ opacity: 1, scale: 1 }}
@@ -36,39 +38,12 @@ export function MatchBadge({ shelf, store }: { shelf: Shelf; store: Store }) {
       >
         <b>{m.score}</b> match
       </motion.button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="mb-sheet">
-          <SheetHeader>
-            <SheetTitle>
-              {m.score} match · {store.name}
-            </SheetTitle>
-            <SheetDescription>
-              {shelf.title || shelf.location}, {shelf.widthCm} cm, {rupees(shelf.feePaise)} for {shelf.durationDays} days. Scored for {who}.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="mb-body">
-            <ConfidenceBar label="Match" value={m.score / 100} />
-            <ul className="mb-chips" aria-label="Why it matches">
-              {m.reasons.map((r, i) => (
-                <motion.li key={r} initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.15 + i * 0.07 }}>
-                  {r}
-                </motion.li>
-              ))}
-            </ul>
-            {open && (
-              <AiLine
-                kind="match"
-                facts={`Shelf: ${shelf.title || shelf.location} at ${store.name}, ${store.neighbourhood}; ${shelf.widthCm} cm, ${rupees(shelf.feePaise)} for ${shelf.durationDays} days. ${product ? `Best product: ${product.name}.` : ''} Reasons: ${m.reasons.join('; ')}.`}
-                fallback={`${m.reasons.slice(0, 3).join(', ')}${m.reasons.length > 3 ? ', and more' : ''}.`}
-              />
-            )}
-            <p className="mb-fine">Scored from the listing, the store's footfall and your catalogue; no shopper data is used.</p>
-            <Link className="btn accent" to={`/shelves/${shelf.id}`} onClick={() => setOpen(false)}>
-              Open this shelf
-            </Link>
-          </div>
-        </SheetContent>
-      </Sheet>
+      {/* the drawer (and its dialog library) loads on the first tap, keeping it out of the public pages' first download */}
+      {opened && (
+        <Suspense fallback={null}>
+          <MatchDrawer open={open} setOpen={setOpen} shelf={shelf} store={store} m={m} who={who} product={product} />
+        </Suspense>
+      )}
     </>
   )
 }
