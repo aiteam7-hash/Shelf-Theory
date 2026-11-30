@@ -457,3 +457,12 @@
     .lp-hcard__lean { transform: none; transition: none; }
   }
 }
+
+/* ================= hero: Shelf AI prompt ================= */
+@layer legacy {
+  .lp-hero__head { grid-template-rows: auto auto auto; }
+  .lp-hero__ask { grid-column: 1 / span 7; grid-row: 3; position: relative; z-index: 2; }
+  .lp-hero:has(.sai-out) .lp-hcards { opacity: 0; pointer-events: none; transition: opacity 250ms ease-out; }
+  .lp-hero:has(.sai-out) .lp-hero__lead { opacity: .35; transition: opacity 250ms ease-out; }
+  @media (max-width: 1023px) { .lp-hero__ask { grid-column: 1; grid-row: auto; } }
+}

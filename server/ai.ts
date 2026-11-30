@@ -18,6 +18,9 @@ const WRITE_KINDS: Record<string, string> = {
   dispute: 'Summarise this shelf-photo dispute in two or three neutral sentences: what each side says and what the records show. Do not decide it.',
   insight: 'Rewrite this finding as one clear sentence for a busy founder. Keep every number exactly.',
   match: 'In one sentence, explain why this shelf suits this brand, using only the reasons given.',
+  description: 'Write a 2-3 sentence retail product description for a kirana shelf listing. Concrete, appetising, no hype words, no emoji, only the facts given.',
+  plan: 'Write a short shelf-trial plan for a food brand in 4 numbered steps (book, deliver, watch daily photos, decide on renewal), using only the figures given. Under 110 words.',
+  tagline: 'Write one shelf-banner tagline of at most 7 words for this product. No emoji, no quotation marks.',
 }
 
 async function gemini(key: string, parts: unknown[], json: boolean): Promise<string> {

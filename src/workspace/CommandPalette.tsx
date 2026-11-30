@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, LayoutPanelTop, Package, Store as StoreIcon, Timer, type LucideIcon } from 'lucide-react'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { openAsk } from '../components/ShelfAI'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useStore } from '../lib/store'
 import type { DB, Role } from '../lib/types'
@@ -68,6 +69,7 @@ export function CommandPalette({ open, onOpenChange, role, nav }: { open: boolea
   const go = useNavigate()
   const entries = useMemo(() => (open ? paletteEntries(db, role, session, nav) : []), [open, db, role, session, nav])
   const groups = ORDER.map((g) => [g, entries.filter((e) => e.group === g)] as const).filter(([, l]) => l.length)
+  const [query, setQuery] = useState('')
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="top-[10vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[580px]" showCloseButton={false}>
@@ -75,10 +77,26 @@ export function CommandPalette({ open, onOpenChange, role, nav }: { open: boolea
         <DialogDescription className="sr-only">Type to find a page, trial, store, shelf or product, then press Enter to open it.</DialogDescription>
         <Command className="bg-paper [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground">
           <div className="[&_[data-slot=command-input-wrapper]]:h-14 [&_[data-slot=command-input-wrapper]]:border-[var(--rule-s)] [&_[data-slot=command-input-wrapper]]:px-4">
-            <CommandInput placeholder="Search pages, trials, stores, shelves, products" className="h-14 min-h-0 border-0 px-0 text-base shadow-none sm:text-[15px]" />
+            <CommandInput value={query} onValueChange={setQuery} placeholder="Search, or ask Shelf AI: shelf under 10k near Indiranagar" className="h-14 min-h-0 border-0 px-0 text-base shadow-none sm:text-[15px]" />
           </div>
           <CommandList className="max-h-[min(60vh,440px)] px-2 pb-2">
             <CommandEmpty className="py-10 text-center text-sm text-muted-foreground">Nothing matches that. Try a store, product or neighbourhood.</CommandEmpty>
+            {query.trim().length > 2 && (
+              <CommandGroup heading="Shelf AI">
+                <CommandItem
+                  value={`ask shelf ai ${query}`}
+                  onSelect={() => {
+                    onOpenChange(false)
+                    openAsk(query)
+                    setQuery('')
+                  }}
+                  className="min-h-11 cursor-pointer gap-3 rounded-md px-3 py-2 data-[selected=true]:bg-accent"
+                >
+                  <span className="size-4 rounded-full" style={{ background: 'radial-gradient(circle at 35% 30%, #F3D9A4, #C9974E 40%, var(--oxblood) 80%)' }} aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">Ask Shelf AI: “{query}”</span>
+                </CommandItem>
+              </CommandGroup>
+            )}
             {groups.map(([g, list]) => (
               <CommandGroup key={g} heading={g}>
                 {list.map((e) => (

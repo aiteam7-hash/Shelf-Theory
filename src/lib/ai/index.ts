@@ -2,6 +2,7 @@
 // to a demo result when there is no GEMINI_API_KEY or the call fails. Every result says which it is (`source`), so the
 // UI can label demo output honestly. Scores and alerts that need no model live in ./signals.
 import { normalizeCommand, type Lang } from './lang'
+import { setThinking } from './busy'
 
 export type Source = 'gemini' | 'demo'
 export interface Ai<T> {
@@ -9,6 +10,8 @@ export interface Ai<T> {
   source: Source
 }
 export * from './signals'
+export * from './plan'
+export { setThinking, useThinking } from './busy'
 export type { Lang } from './lang'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -86,11 +89,16 @@ export async function understand(text: string, lang: Lang, products: string[]): 
 }
 
 /* ---------- text: pitches, reasoning, dispute summaries, insights ---------- */
-export type WriteKind = 'pitch' | 'reasoning' | 'dispute' | 'insight' | 'match'
+export type WriteKind = 'pitch' | 'reasoning' | 'dispute' | 'insight' | 'match' | 'description' | 'plan' | 'tagline'
 /** Gemini writes from `facts`; without it, `fallback` (a sentence built from the same facts) is used. */
 export async function write(kind: WriteKind, facts: string, fallback: string): Promise<Ai<string>> {
-  const real = await call<{ text: string }>('write', { kind, facts })
-  if (real?.text) return { data: real.text, source: 'gemini' }
-  await think()
-  return { data: fallback, source: 'demo' }
+  setThinking(true)
+  try {
+    const real = await call<{ text: string }>('write', { kind, facts })
+    if (real?.text) return { data: real.text, source: 'gemini' }
+    await think()
+    return { data: fallback, source: 'demo' }
+  } finally {
+    setThinking(false)
+  }
 }

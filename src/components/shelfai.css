@@ -1,0 +1,119 @@
+@layer legacy {
+  /* ---------- orb: brass and oxblood, breathing; ripples while thinking ---------- */
+  .sai-orb { position: relative; width: 34px; height: 34px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+  .sai-orb-core { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #F3D9A4 0%, #C9974E 38%, var(--oxblood) 78%, #6B2112 100%); box-shadow: 0 2px 8px -2px rgba(107, 33, 18, .6); animation: sai-breathe 3.4s ease-in-out infinite; }
+  .sai-orb-ring { position: absolute; inset: 4px; border-radius: 50%; border: 2px solid rgba(201, 151, 78, .7); opacity: 0; }
+  .sai-orb.is-thinking .sai-orb-core { animation: sai-pulse .9s ease-in-out infinite; }
+  .sai-orb.is-thinking .sai-orb-ring { animation: sai-ripple 1.3s ease-out infinite; }
+  .sai-orb.is-thinking .sai-orb-ring.r2 { animation-delay: .65s; }
+  .sai-orb:focus-visible { outline: 2px solid var(--oxblood); outline-offset: 2px; }
+  @keyframes sai-breathe { 50% { transform: scale(1.1); } }
+  @keyframes sai-pulse { 50% { transform: scale(1.18); } }
+  @keyframes sai-ripple { from { opacity: .9; transform: scale(.8); } to { opacity: 0; transform: scale(1.9); } }
+  .sai-navask { display: inline-flex; align-items: center; gap: 4px; }
+  .sai-navask kbd { padding: 3px 6px; border-radius: 5px; border: 1px solid var(--rule); background: var(--paper); font: 500 11px/1 var(--mono); color: var(--muted); white-space: nowrap; }
+
+  /* ---------- hero prompt ---------- */
+  .sai-builder { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 640px; }
+  .sai-prompt { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--paper); box-shadow: 0 2px 4px rgba(0, 0, 0, .12), 0 20px 44px -20px rgba(0, 0, 0, .6); }
+  .sai-prompt-ic { flex: none; color: var(--oxblood); }
+  .sai-prompt input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--ink); font: 400 17px/1.3 var(--sans); }
+  .sai-prompt input:focus { outline: none; }
+  .sai-prompt input::placeholder { color: var(--muted); }
+  .sai-prompt:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, #C9974E 55%, transparent), 0 20px 44px -20px rgba(0, 0, 0, .6); }
+  .sai-go { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 10px; background: var(--oxblood); color: #fff; cursor: pointer; transition: transform 150ms ease-out; }
+  .sai-go:active { transform: scale(.94); }
+  .sai-go:disabled { opacity: .6; cursor: progress; }
+  .sai-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .sai-suggest button { padding: 6px 11px; border: 1px solid rgba(255, 255, 255, .3); border-radius: 999px; background: rgba(20, 17, 14, .45); color: #fff; font: 500 12.5px/1.2 var(--sans); cursor: pointer; }
+  .sai-suggest button:hover { background: rgba(20, 17, 14, .7); }
+  .sai-out { display: flex; flex-direction: column; gap: 10px; max-height: min(52vh, 520px); overflow: auto; padding: 12px; border-radius: 14px; background: rgba(248, 245, 239, .97); color: var(--ink); box-shadow: 0 20px 44px -20px rgba(0, 0, 0, .6); }
+
+  /* ---------- activity log ---------- */
+  .sai-log { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; list-style: none; font: 400 13px/1.4 var(--mono); color: var(--muted); }
+  .sai-log li { display: flex; align-items: center; gap: 8px; }
+  .sai-log li.is-done { color: #237A50; font-weight: 500; }
+  .sai-tick { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--ok-bg); color: var(--ok); }
+  .sai-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ok); border-right-color: transparent; animation: sai-spin .7s linear infinite; }
+  @keyframes sai-spin { to { transform: rotate(360deg); } }
+
+  /* ---------- plan cards ---------- */
+  .sai-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sai-cards.is-compact { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .sai-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--rule); }
+  .sai-card.sai-pick, .sai-actions, .sai-written, .sai-empty { grid-column: 1 / -1; }
+  .sai-card-k { font: 500 11px/1 var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .sai-pick-row { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
+  .sai-pick-row img { width: 72px; height: 72px; flex: none; border-radius: 10px; object-fit: cover; }
+  .sai-pick-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .sai-pick-row b { font: 500 16px/1.25 var(--display); }
+  .sai-pick-row small { font-size: 13px; color: var(--muted); }
+  .sai-score { font-size: 12.5px; color: var(--muted); }
+  .sai-score b { font: 600 14px/1 var(--mono); color: var(--oxblood); }
+  .sai-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+  .sai-chips li { padding: 4px 9px; border-radius: 999px; background: var(--ivory); border: 1px solid var(--rule); font-size: 12px; }
+  .sai-also { font-size: 13px; color: var(--muted); }
+  .sai-also a { color: var(--ink); }
+  .sai-big { font: 500 26px/1.1 var(--display); letter-spacing: -.02em; color: var(--ink); }
+  .sai-big small { font-size: 14px; color: var(--muted); }
+  .sai-fine { font-size: 12.5px; color: var(--muted); }
+  .sai-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .sai-steps b { display: inline-block; min-width: 56px; font: 500 12px/1.4 var(--mono); color: var(--oxblood); }
+  .sai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sai-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ---------- ⌘K ask ---------- */
+  .sai-ask-back { position: fixed; inset: 0; z-index: 300; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 16px; background: rgba(20, 17, 14, .55); }
+  .sai-ask { width: min(640px, 100%); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: #1F1B18; color: #EDE7DC; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7); }
+  .sai-ask-in { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+  .sai-ask-in input { flex: 1; min-width: 0; border: 0; background: transparent; color: #fff; font: 400 17px/1.3 var(--sans); }
+  .sai-ask-in input:focus { outline: none; }
+  .sai-ask-in input::placeholder { color: rgba(237, 231, 220, .5); }
+  .sai-ask-in kbd { padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, .15); font: 500 11px/1 var(--mono); color: rgba(237, 231, 220, .6); }
+  .sai-ask-sug { margin: 0; padding: 8px; list-style: none; }
+  .sai-ask-sug button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 400 14.5px/1.3 var(--sans); text-align: left; cursor: pointer; }
+  .sai-ask-sug button:hover, .sai-ask-sug button:focus-visible { background: rgba(255, 255, 255, .07); outline: none; }
+  .sai-ask-sug svg { color: #C9974E; }
+  .sai-ask-out { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow: auto; }
+  .sai-ask .sai-log { color: rgba(237, 231, 220, .7); }
+  .sai-ask .sai-log li.is-done { color: #6FD39E; }
+  .sai-ask-sum { font-size: 15px; line-height: 1.5; color: #fff; }
+  .sai-ask .sai-card { color: var(--ink); }
+  .sai-ask-foot { padding: 10px 18px; border-top: 1px solid rgba(255, 255, 255, .08); font: 500 11.5px/1 var(--sans); color: rgba(237, 231, 220, .5); }
+
+  /* ---------- bubble ---------- */
+  .sai-bubble { position: fixed; right: 20px; bottom: 20px; z-index: 250; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+  .sai-fab { width: 56px; height: 56px; display: grid; place-items: center; border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #D9A962, var(--oxblood) 70%); color: #fff; box-shadow: 0 10px 30px -8px rgba(107, 33, 18, .7); cursor: pointer; transition: transform 160ms ease-out; }
+  .sai-fab:hover { transform: translateY(-2px); }
+  .sai-fab:active { transform: scale(.95); }
+  .sai-panel { width: min(360px, calc(100vw - 32px)); max-height: min(560px, calc(100svh - 120px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: var(--ivory); border: 1px solid var(--rule); box-shadow: 0 30px 70px -24px rgba(31, 27, 24, .55); }
+  .sai-panel-h { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .sai-panel-h > div { display: flex; flex-direction: column; flex: 1; }
+  .sai-panel-h b { font: 500 15px/1.2 var(--display); }
+  .sai-panel-h small { font-size: 12px; color: var(--muted); }
+  .sai-x { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+  .sai-x:hover { background: var(--surface); color: var(--ink); }
+  .sai-msgs { flex: 1; min-height: 120px; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+  .sai-msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; }
+  .sai-msg.ai { align-self: flex-start; background: var(--paper); border: 1px solid var(--rule); border-top-left-radius: 4px; }
+  .sai-msg.you { align-self: flex-end; background: var(--ink); color: #fff; border-top-right-radius: 4px; }
+  .sai-msg-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--oxblood); font-weight: 500; text-decoration: none; }
+  .sai-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 14px 10px; list-style: none; }
+  .sai-quick button { padding: 7px 11px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--ink); font: 500 12.5px/1.2 var(--sans); cursor: pointer; }
+  .sai-quick button:hover { border-color: var(--ink); }
+  .sai-in { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--rule); background: var(--paper); }
+  .sai-in input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--ivory); font-size: 16px; }
+  .sai-in button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: var(--oxblood); color: #fff; cursor: pointer; }
+  .sai-in button:disabled { opacity: .5; }
+  .sai-powered { padding: 6px 0 8px; text-align: center; font: 500 11px/1 var(--sans); color: var(--muted); background: var(--paper); }
+
+  @media (max-width: 639px) {
+    .sai-cards, .sai-cards.is-compact { grid-template-columns: minmax(0, 1fr); }
+    .sai-bubble { right: 12px; bottom: 12px; }
+    .sai-out { max-height: 46vh; }
+    .sai-navask kbd { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sai-orb-core, .sai-orb.is-thinking .sai-orb-core, .sai-orb.is-thinking .sai-orb-ring, .sai-spin { animation: none; }
+  }
+}

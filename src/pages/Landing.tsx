@@ -19,6 +19,7 @@ import type { Booking, DB, Product, Shelf, Store } from '../lib/types'
 import { Planogram } from '../components/Planogram'
 import { PhotoView, ProductPack } from '../art/art'
 import { HeroPhoto } from '../fx/HeroPhoto'
+import { PlanBuilder } from '../components/ShelfAI'
 import { StoreMap } from '../components/StoreMap'
 import { BEATS, frameAt, lastFrame, sameFrame, soldThrough, trialStory, type Frame, type TrialStory } from './trialStory'
 import './landing.css'
@@ -238,6 +239,9 @@ function Hero({ db, open, minDays, maxDays }: { db: DB; open: Shelf[]; minDays: 
             <motion.p className="lp-hero__lead" {...up(0)}>
               Book {range} days on a measured shelf in a Bengaluru kirana. The store sends a shelf photo every day, records each sale and returns unsold packs.
             </motion.p>
+            <motion.div className="lp-hero__ask" {...up(0.5)}>
+              <PlanBuilder />
+            </motion.div>
             <div className="lp-hero__actions">
               <motion.span {...up(1)}>
                 {user ? (

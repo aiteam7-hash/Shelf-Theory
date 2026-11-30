@@ -5,6 +5,7 @@ import { useStore } from './lib/store'
 import type { Role } from './lib/types'
 import { Toasts } from './components/ui'
 import { AccountMenu } from './components/AccountMenu'
+import { AiOrb, AskPalette, AssistantBubble, openAsk } from './components/ShelfAI'
 import Landing from './pages/Landing'
 import { AuthCallback, Login, Signup } from './pages/Auth'
 import Marketplace from './pages/Marketplace'
@@ -100,6 +101,10 @@ function SiteHeader() {
           )}
         </nav>
         <div className="nav__actions">
+          <span className="sai-navask">
+            <AiOrb onClick={() => openAsk()} label="Ask Shelf AI (Ctrl+K)" />
+            <kbd aria-hidden="true">{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
+          </span>
           {user ? (
             <>
               <Link to={HOME[user.role]} className="btn btn--primary">Open workspace</Link>
@@ -305,6 +310,8 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toasts />
+      <AskPalette />
+      <AssistantBubble />
     </>
   )
 }
