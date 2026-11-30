@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Check } from 'lucide-react'
 import { Modal } from './ui'
 import { useStore } from '../lib/store'
-import { ENGLISH, LANGS, isEnglish, isRtl, langFromName, startTranslator, type Lang } from '../lib/i18n'
+import { ENGLISH, LANGS, isEnglish, isRtl, langFromName, onTranslating, startTranslator, type Lang } from '../lib/i18n'
 import { authHeader } from '../lib/supabase'
 import { cn } from '../lib/utils'
 
@@ -23,7 +23,15 @@ export function LanguageRoot() {
     // restart only when the language itself changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code])
-  return null
+  // a small note while a page is being translated the first time, so nobody thinks the switch failed
+  const [working, setWorking] = useState(0)
+  useEffect(() => onTranslating(setWorking), [])
+  if (!working || !lang || isEnglish(lang)) return null
+  return (
+    <div className="lang-busy" role="status" translate="no">
+      <span className="ai-dots" aria-hidden="true"><i /><i /><i /></span> {lang.native ?? lang.name}…
+    </div>
+  )
 }
 
 /** Saves the language on the account, and tells the WhatsApp bot so its replies switch too. */

@@ -48,9 +48,9 @@ export const isRtl = (l?: Lang | null) => !!l && (/^(ur|ar|fa|he|ps|sd|ks|ug|yi|
 
 /* ---------- translation cache ---------- */
 // v2: version 1 also saved failed answers (English sent back while Gemini was busy) as translations, so they stuck
-const CACHE = 'shelftheory.i18n2.'
+const CACHE = 'shelftheory.i18n3.'
 try {
-  for (const k of Object.keys(localStorage)) if (k.startsWith('shelftheory.i18n.')) localStorage.removeItem(k)
+  for (const k of Object.keys(localStorage)) if (/^shelftheory.i18n[2]?./.test(k)) localStorage.removeItem(k)
 } catch {}
 const memo = new Map<string, Map<string, string>>()
 const store = (l: Lang) => {
@@ -75,19 +75,37 @@ const persist = (l: Lang) => {
 }
 
 /** Translates strings (cached); anything the server cannot translate comes back unchanged. */
+// how many translation requests are in flight, for the "Translating…" note (LanguageRoot)
+let inFlight = 0
+const listeners = new Set<(n: number) => void>()
+const busy = (d: number) => {
+  inFlight += d
+  listeners.forEach((f) => f(inFlight))
+}
+export const onTranslating = (f: (n: number) => void) => (listeners.add(f), () => void listeners.delete(f))
+
+/** Translates strings (cached); anything the server cannot translate yet comes back unchanged. */
 export async function translate(strings: string[], l: Lang): Promise<string[]> {
   if (isEnglish(l)) return strings
   const m = store(l)
   const todo = [...new Set(strings.filter((s) => !m.has(s)))]
-  for (let i = 0; i < todo.length; i += 120) {
-    const part = todo.slice(i, i + 120)
-    try {
-      const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'translate', payload: { code: l.code, name: l.name, strings: part } }), signal: AbortSignal.timeout(40_000) })
-      const b = r.ok ? ((await r.json()) as { strings?: string[] }) : null
-      // an answer identical to the English is a failed translation (the server sends the English back): ask again later
-      if (b?.strings?.length === part.length) part.forEach((s, j) => b.strings![j] !== s && m.set(s, b.strings![j]))
-    } catch {}
-  }
+  const parts: string[][] = []
+  for (let i = 0; i < todo.length; i += 80) parts.push(todo.slice(i, i + 80))
+  // requests run side by side, so a whole page arrives in about the time of one
+  await Promise.all(
+    parts.map(async (part) => {
+      busy(1)
+      try {
+        const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'translate', payload: { code: l.code, name: l.name, strings: part } }), signal: AbortSignal.timeout(45_000) })
+        const b = r.ok ? ((await r.json()) as { strings?: string[] }) : null
+        // an answer identical to the English is a failed translation (the server sends the English back): ask again later
+        if (b?.strings?.length === part.length) part.forEach((s, j) => b.strings![j] !== s && m.set(s, b.strings![j]))
+      } catch {
+      } finally {
+        busy(-1)
+      }
+    }),
+  )
   if (todo.length) persist(l)
   return strings.map((s) => m.get(s) ?? s)
 }
