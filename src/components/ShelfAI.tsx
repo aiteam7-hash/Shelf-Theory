@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Check, MessageCircle, Search, Sparkles, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { aiReady, planTrial, setThinking, useThinking, type TrialPlan } from '../lib/ai'
+import { guideIntent, guideReply, spotlight } from '../lib/ai/guide'
 import { rupees } from '../lib/format'
 import { photoSrc, shelfPhoto } from '../lib/photos'
 import { AiLine, ConfidenceBar, TypeText } from './AiUi'
@@ -328,7 +329,7 @@ export function AskPalette() {
 
 /* ---------- assistant bubble ---------- */
 type Msg = { from: 'ai' | 'you'; text: string; link?: { to: string; label: string } }
-const CHIPS = ['Banana chips under ₹5,000', 'Cookies in Indiranagar', 'Cheapest 7-day shelf', 'Namkeen in Jayanagar']
+const CHIPS = ['Banana chips under ₹5,000', 'Cookies in Indiranagar', 'Cheapest 7-day shelf', 'Where do I sign up?']
 const SEEN = 'shelftheory.bubble'
 
 export function AssistantBubble() {
@@ -368,6 +369,16 @@ export function AssistantBubble() {
     setBusy(true)
     setThinking(true)
     await sleep(reduce ? 0 : 700)
+    const asked = guideIntent(q)
+    if (asked.length) {
+      setThinking(false)
+      setBusy(false)
+      const shown = spotlight(asked)
+      // close the chat when the header folds into a menu (site.css, 860px) so the circled links are not under it
+      if (shown.length && window.innerWidth <= 860) setOpen(false)
+      setMsgs((m) => [...m, { from: 'ai', text: guideReply(asked, shown) }])
+      return
+    }
     const p = planTrial(db, /cheapest/i.test(q) ? `${q} 7 days` : q)
     setThinking(false)
     setBusy(false)

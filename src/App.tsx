@@ -23,10 +23,10 @@ import { HOME } from './lib/auth'
 import { rupees } from './lib/format'
 
 const NAV = [
-  { to: '/shelves', label: 'Open shelves' },
-  { to: '/#trial', label: 'For brands' },
-  { to: '/#stores', label: 'For stores' },
-  { to: '/#pricing', label: 'Prices' },
+  { to: '/shelves', label: 'Open shelves', guide: 'shelves' },
+  { to: '/#trial', label: 'For brands', guide: 'brands' },
+  { to: '/#stores', label: 'For stores', guide: 'stores' },
+  { to: '/#pricing', label: 'Prices', guide: 'prices' },
 ]
 const MAIN_ACTION = { to: '/signup?role=supplier', label: 'Start a shelf trial' }
 
@@ -94,9 +94,9 @@ function SiteHeader() {
         <nav className="nav__links" id="site-menu" aria-label="Main">
           {NAV.map((n) =>
             n.to.includes('#') ? (
-              <Link key={n.to} to={n.to} className="nav__link">{n.label}</Link>
+              <Link key={n.to} to={n.to} className="nav__link" data-guide={n.guide} data-guide-tip={`${n.label} here`}>{n.label}</Link>
             ) : (
-              <NavLink key={n.to} to={n.to} className="nav__link">{n.label}</NavLink>
+              <NavLink key={n.to} to={n.to} className="nav__link" data-guide={n.guide} data-guide-tip={`${n.label} here`}>{n.label}</NavLink>
             ),
           )}
         </nav>
@@ -112,8 +112,8 @@ function SiteHeader() {
             </>
           ) : (
             <>
-              <Link to="/login" className="nav__link">Log in</Link>
-              <Link to={MAIN_ACTION.to} className="btn btn--primary">{MAIN_ACTION.label}</Link>
+              <Link to="/login" className="nav__link" data-guide="login" data-guide-tip="Log in here">Log in</Link>
+              <Link to={MAIN_ACTION.to} className="btn btn--primary" data-guide="signup" data-guide-tip="Sign up here">{MAIN_ACTION.label}</Link>
             </>
           )}
         </div>

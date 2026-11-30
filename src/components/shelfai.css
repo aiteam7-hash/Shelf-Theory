@@ -115,7 +115,20 @@
     .sai-out { max-height: 46vh; }
     .sai-navask kbd { display: none; }
   }
+  /* ---------- guide: Shelf AI circles the button it is talking about until it is clicked ---------- */
+  /* doubled class + html: outranks the nav link's own underline pseudo-elements, which reuse ::before and ::after */
+  html .is-guided.is-guided[data-guide] { position: relative; z-index: 1; overflow: visible; }
+  html .is-guided.is-guided[data-guide]::after { content: ''; display: block; position: absolute; inset: -9px -12px; height: auto; background: none; transform: none; border: 2px solid var(--oxblood); border-radius: 999px; box-shadow: 0 0 0 4px rgba(201, 151, 78, .28); pointer-events: none; animation: sai-guide 1.4s ease-in-out infinite; }
+  html .is-guided.is-guided[data-guide]::before { content: attr(data-guide-tip); display: block; position: absolute; top: calc(100% + 14px); right: auto; bottom: auto; height: auto; left: 50%; translate: -50% 0; padding: 5px 9px; border-radius: 999px; background: var(--oxblood); color: #fff; font: 600 12px/1 var(--sans); white-space: nowrap; pointer-events: none; animation: sai-guide-tip 1.4s ease-in-out infinite; }
+  html .site-h .nav__link.is-guided.is-guided[data-guide]::after { inset: 2px -4px; }
+  /* the open phone menu stacks the buttons tightly: ring only, no tip */
+  html .site-h.is-open .is-guided.is-guided[data-guide]::before { display: none; }
+  html .site-h.is-open .is-guided.is-guided[data-guide]::after { inset: -5px; }
+  @keyframes sai-guide { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.08); opacity: .55; } }
+  @keyframes sai-guide-tip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+
   @media (prefers-reduced-motion: reduce) {
+    html .is-guided.is-guided[data-guide]::after, html .is-guided.is-guided[data-guide]::before { animation: none; }
     .sai-orb-core, .sai-orb.is-thinking .sai-orb-core, .sai-orb.is-thinking .sai-orb-ring, .sai-spin { animation: none; }
   }
 }
