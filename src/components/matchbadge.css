@@ -1,0 +1,16 @@
+@layer legacy {
+  .mk-card-wrap { position: relative; display: flex; flex-direction: column; }
+  .mk-card-wrap > .mk-card { flex: 1; }
+  .mb-badge { position: absolute; top: 10px; left: 10px; z-index: 2; display: inline-flex; align-items: baseline; gap: 4px; min-height: 32px; padding: 6px 11px; border: 0; border-radius: 999px;
+    background: var(--paper); color: var(--ink); font: 500 12.5px/1 var(--sans); box-shadow: 0 1px 2px rgba(31, 27, 24, .14), 0 8px 18px -10px rgba(31, 27, 24, .5); cursor: pointer; transition: transform 150ms ease-out; }
+  .mb-badge b { font: 600 14px/1 var(--mono); color: var(--oxblood); }
+  .mb-badge:hover { transform: translateY(-1px); }
+  .mb-badge:active { transform: scale(.96); }
+  .mb-badge:focus-visible { outline: 2px solid var(--oxblood); outline-offset: 2px; }
+  .mb-sheet { background: var(--ivory); }
+  .mb-body { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 20px; }
+  .mb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .mb-chips li { padding: 7px 12px; border-radius: 999px; background: var(--paper); border: 1px solid var(--rule); font-size: 13.5px; }
+  .mb-fine { font-size: 12.5px; color: var(--muted); }
+  .mb-body .btn { align-self: flex-start; }
+}

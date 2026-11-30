@@ -6,6 +6,7 @@ import { PHOTOS, photoPlaceholder, photoSet, photoSrc, shelfPhoto, type PhotoKey
 import { navigateWithTransition, shelfPhotoName } from '../lib/viewTransition'
 import '../pages/market.css'
 import './photo.css'
+import { MatchBadge } from './MatchBadge'
 
 export function locationKind(s: Shelf): string {
   const l = s.location.toLowerCase()
@@ -60,6 +61,9 @@ export function ShelfCard({ shelf, store }: { shelf: Shelf; store: Store }) {
   const navigate = useNavigate()
   const to = `/shelves/${shelf.id}`
   return (
+    // the badge is a button, so it sits beside the card link rather than inside it
+    <div className="mk-card-wrap">
+    <MatchBadge shelf={shelf} store={store} />
     <Link
       to={to}
       className="mk-card"
@@ -80,5 +84,6 @@ export function ShelfCard({ shelf, store }: { shelf: Shelf; store: Store }) {
         </p>
       </div>
     </Link>
+    </div>
   )
 }
