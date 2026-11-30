@@ -50,7 +50,7 @@ export const isRtl = (l?: Lang | null) => !!l && (/^(ur|ar|fa|he|ps|sd|ks|ug|yi|
 // v2: version 1 also saved failed answers (English sent back while Gemini was busy) as translations, so they stuck
 const CACHE = 'shelftheory.i18n3.'
 try {
-  for (const k of Object.keys(localStorage)) if (/^shelftheory.i18n[2]?./.test(k)) localStorage.removeItem(k)
+  for (const k of Object.keys(localStorage)) if (/^shelftheory\.i18n2?\./.test(k)) localStorage.removeItem(k)
 } catch {}
 const memo = new Map<string, Map<string, string>>()
 const store = (l: Lang) => {

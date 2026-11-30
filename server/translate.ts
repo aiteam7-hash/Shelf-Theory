@@ -51,7 +51,8 @@ export async function translateStrings(strings: string[], lang: Lang): Promise<s
   let todo = [...new Set(strings.filter((_, i) => out[i] === null))]
   if (todo.length && serviceReady()) {
     const { data } = await sb().from('ui_translations').select('key, out').eq('lang', lang.code).in('key', todo.map(key))
-    const hit = new Map((data ?? []).map((r: { key: string; out: string }) => [r.key, r.out]))
+    // rows saved before the script check (Kannada in Hindi letters) are skipped and translated again; the new answer replaces them
+    const hit = new Map((data ?? []).filter((r: { out: string }) => rightScript(r.out, lang)).map((r: { key: string; out: string }) => [r.key, r.out]))
     for (const s of todo) if (hit.has(key(s))) memo.set(`${lang.code}\u0000${s}`, hit.get(key(s))!)
     todo = todo.filter((s) => !hit.has(key(s)))
   }
