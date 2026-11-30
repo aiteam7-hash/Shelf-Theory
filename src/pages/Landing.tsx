@@ -6,7 +6,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore } from '../lib/store'
-import { bookingMoney, byId, perDayCredit, stockSummary } from '../lib/logic'
+import { bookingMoney, byId, checkoutTotals, perDayCredit, stockSummary } from '../lib/logic'
 import { dateRange, fmtDate, rupees, today } from '../lib/format'
 import { PHOTOS, photoSet, photoSrc, shelfPhoto, type PhotoKey } from '../lib/photos'
 import type { DB, Product, Shelf } from '../lib/types'
@@ -192,8 +192,38 @@ function Pricing({ db }: { db: DB }) {
             </p>
           )}
         </div>
-        {b && m && product && (
+        {b && m && product && store && (
           <div className="lp-pay" data-ui>
+            <div className="lp-panel">
+              <p className="lp-pay__who">The brand, {byId(db.suppliers, b.supplierId)?.name}</p>
+              <p className="lp-pay__big">{rupees(m.proceedsOwed)}<span>paid for {m.sold} packs so far</span></p>
+              <Split
+                title={`Each pack sold at ${rupees(product.mrpPaise)} MRP`}
+                parts={[
+                  { who: 'The brand', v: product.proceedsPaise, tone: 'brand' },
+                  { who: 'The store', v: product.mrpPaise - product.proceedsPaise, tone: 'store' },
+                ]}
+              />
+              <dl className="lp-rows lp-rows--money">
+                <div><dt>Shelf fee, paid once</dt><dd>{rupees(m.fee)}</dd></div>
+                <div><dt>A day without a photo, credited back</dt><dd>{rupees(perDayCredit(b.feePaise, b.durationDays))}</dd></div>
+              </dl>
+            </div>
+            <div className="lp-panel">
+              <p className="lp-pay__who">The store, {store.name}</p>
+              <p className="lp-pay__big">{rupees(m.retailerEarnings)}<span>earned so far</span></p>
+              <Split
+                title={`The ${b.durationDays}-day shelf fee, ${rupees(b.feePaise)}`}
+                parts={[
+                  { who: 'The store', v: checkoutTotals(b.feePaise, b.commissionBps).retailerShare, tone: 'store' },
+                  { who: `Shelf Theory, ${b.commissionBps / 100}%`, v: checkoutTotals(b.feePaise, b.commissionBps).commission, tone: 'us' },
+                ]}
+              />
+              <dl className="lp-rows lp-rows--money">
+                <div><dt>Margin on {m.sold} packs sold</dt><dd>{rupees(m.retailerMargin)}</dd></div>
+                <div><dt>Stock bought up front</dt><dd className="lp-text">None, it is on consignment</dd></div>
+              </dl>
+            </div>
             <div className="lp-panel lp-pay__chart">
               <div className="lp-pay__charthead">
                 <h3>Packs sold each day</h3>
@@ -209,27 +239,32 @@ function Pricing({ db }: { db: DB }) {
                 ))}
               </ol>
             </div>
-            <div className="lp-panel">
-              <h3>The brand</h3>
-              <dl className="lp-rows lp-rows--money">
-                <div><dt>Shelf fee for {b.durationDays} days</dt><dd>{rupees(m.fee)}</dd></div>
-                <div><dt>Credit for a day without a photo</dt><dd>{rupees(perDayCredit(b.feePaise, b.durationDays))}</dd></div>
-                <div><dt>Unsold packs</dt><dd className="lp-text">Returned, or paid at your price</dd></div>
-                <div className="is-total"><dt>Paid to you for {m.sold} packs sold</dt><dd>{rupees(m.proceedsOwed)}</dd></div>
-              </dl>
-            </div>
-            <div className="lp-panel">
-              <h3>The store</h3>
-              <dl className="lp-rows lp-rows--money">
-                <div><dt>Shelf fee</dt><dd>{rupees(m.netFee)}</dd></div>
-                <div><dt>Shelf Theory’s {b.commissionBps / 100}%</dt><dd>−{rupees(m.commission)}</dd></div>
-                <div><dt>Margin on {m.sold} packs at {rupees(product.mrpPaise - product.proceedsPaise)} each</dt><dd>{rupees(m.retailerMargin)}</dd></div>
-                <div className="is-total"><dt>Paid to the store</dt><dd>{rupees(m.retailerEarnings)}</dd></div>
-              </dl>
-            </div>
           </div>
         )}
       </div>
     </section>
+  )
+}
+
+// one amount split between the people it goes to, as a bar to scale
+function Split({ title, parts }: { title: string; parts: { who: string; v: number; tone: 'brand' | 'store' | 'us' }[] }) {
+  const total = parts.reduce((a, p) => a + p.v, 0)
+  return (
+    <figure className="lp-money" aria-label={`${title}: ${parts.map((p) => `${p.who} ${rupees(p.v)}`).join(', ')}`}>
+      <figcaption>{title}</figcaption>
+      <div className="lp-money__bar" aria-hidden="true">
+        {parts.map((p) => (
+          <i key={p.who} className={`is-${p.tone}`} style={{ flexGrow: p.v / total }} />
+        ))}
+      </div>
+      <dl>
+        {parts.map((p) => (
+          <div key={p.who}>
+            <dt><i className={`is-${p.tone}`} />{p.who}</dt>
+            <dd>{rupees(p.v)} <span>{Math.round((p.v / total) * 100)}%</span></dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
   )
 }

@@ -1,4 +1,4 @@
-// The intro film as a scroll timeline: the section pins for about five screens and the scroll position is the
+// The intro film as a scroll timeline: the section pins for about two screens and the scroll position is the
 // playhead (down plays, up rewinds, no autoplay). Desktop draws preloaded WebP frames to a canvas; phones scrub the
 // 1080p video; reduced motion gets the poster and static text. Frames and video come from video/render.mjs (vgpu).
 import { useEffect, useRef, useState } from 'react'
@@ -12,9 +12,9 @@ const frameUrl = (i: number) => `/intro/1600/${String(i).padStart(3, '0')}.webp`
 // story beats as [fade in start, fully in, fully out start, gone], in timeline fractions
 const BEATS: { id: string; text: string; at: [number, number, number, number]; big?: boolean }[] = [
   { id: 'h', text: 'Find a shelf for your next bestseller', at: [-1, 0, 0.16, 0.24], big: true },
-  { id: 'c1', text: 'One shelf, many brands', at: [0.3, 0.36, 0.5, 0.56] },
-  { id: 'c2', text: 'Inside real kirana stores', at: [0.7, 0.76, 0.86, 0.9] },
-  { id: 'c3', text: 'Powered by Shelf AI', at: [0.9, 0.94, 2, 2] },
+  { id: 'c1', text: 'Your pack, on a measured shelf', at: [0.28, 0.34, 0.5, 0.56] },
+  { id: 'c2', text: 'Photographed in the store every evening', at: [0.6, 0.66, 0.78, 0.84] },
+  { id: 'c3', text: 'Shelf trials in Bengaluru kirana stores', at: [0.86, 0.92, 2, 2] },
 ]
 const beatAlpha = (p: number, [a, b, c, d]: [number, number, number, number]) => (p <= a || p >= d ? 0 : p < b ? (p - a) / (b - a) : p <= c ? 1 : 1 - (p - c) / (d - c))
 
@@ -147,10 +147,10 @@ export function IntroScrub() {
   if (reduce)
     return (
       <section className="intro intro--still" aria-label="Shelf Theory: one shelf, many brands">
-        <img className="intro-media" src="/intro/poster.jpg" alt="Six brands' packs on one wooden shelf with a brass Shelf Theory sign, inside Sri Lakshmi Provisions, a kirana store at night" />
+        <img className="intro-media" src="/intro/poster.jpg" alt="Five snack packs standing on a wooden table in late sun, leaf shadows on the wall behind" />
         <div className="intro-copy">
           <h2 className="intro-h">Find a shelf for your next bestseller</h2>
-          <p className="intro-c">One shelf, many brands, inside real kirana stores. Powered by Shelf AI.</p>
+          <p className="intro-c">Your pack on a measured shelf, photographed in the store every evening.</p>
           <Link className="intro-cta" to="/shelves">See open shelves</Link>
         </div>
       </section>
@@ -186,7 +186,7 @@ export function IntroScrub() {
           </span>
         )}
       </div>
-      <h2 className="sr-only">Find a shelf for your next bestseller. One shelf, many brands, inside real kirana stores.</h2>
+      <h2 className="sr-only">Find a shelf for your next bestseller. Your pack on a measured shelf in a Bengaluru kirana store, photographed every evening.</h2>
     </section>
   )
 }

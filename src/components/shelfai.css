@@ -86,6 +86,8 @@
   .sai-fab { width: 56px; height: 56px; display: grid; place-items: center; border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #D9A962, var(--oxblood) 70%); color: #fff; box-shadow: 0 10px 30px -8px rgba(107, 33, 18, .7); cursor: pointer; transition: transform 160ms ease-out; }
   .sai-fab:hover { transform: translateY(-2px); }
   .sai-fab:active { transform: scale(.95); }
+  /* phones: smaller and tucked into the corner, so it covers less of the listing text */
+  @media (max-width: 767px) { .sai-bubble { right: 12px; bottom: 12px; } .sai-fab { width: 46px; height: 46px; } main { padding-bottom: 64px; } }
   .sai-panel { width: min(360px, calc(100vw - 32px)); max-height: min(560px, calc(100svh - 120px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: var(--ivory); border: 1px solid var(--rule); box-shadow: 0 30px 70px -24px rgba(31, 27, 24, .55); }
   .sai-panel-h { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; background: var(--paper); border-bottom: 1px solid var(--rule); }
   .sai-panel-h > div { display: flex; flex-direction: column; flex: 1; }
