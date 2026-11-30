@@ -18,8 +18,15 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (new URL(req.url).searchParams.get('action') === 'link') return linkCode(req)
   const raw = await req.text()
-  if (!signatureOk(raw, req.headers.get('x-hub-signature-256'), env('WHATSAPP_APP_SECRET'))) return new Response('bad signature', { status: 401 })
-  if (!serviceReady() || !env('WHATSAPP_TOKEN')) return new Response('not configured', { status: 503 })
+  // one line per call: Vercel's log view only shows what a function prints
+  if (!signatureOk(raw, req.headers.get('x-hub-signature-256'), env('WHATSAPP_APP_SECRET'))) {
+    console.warn('whatsapp webhook: bad signature', { signed: req.headers.has('x-hub-signature-256'), secretSet: Boolean(env('WHATSAPP_APP_SECRET')) })
+    return new Response('bad signature', { status: 401 })
+  }
+  if (!serviceReady() || !env('WHATSAPP_TOKEN') || !env('WHATSAPP_PHONE_NUMBER_ID')) {
+    console.error('whatsapp webhook: not configured', { service: serviceReady(), token: Boolean(env('WHATSAPP_TOKEN')), phoneId: Boolean(env('WHATSAPP_PHONE_NUMBER_ID')) })
+    return new Response('not configured', { status: 503 })
+  }
   let body: any
   try {
     body = JSON.parse(raw)
@@ -27,6 +34,7 @@ export async function POST(req: Request) {
     return new Response('bad json', { status: 400 })
   }
   const messages = (body?.entry ?? []).flatMap((e: any) => (e?.changes ?? []).flatMap((c: any) => c?.value?.messages ?? []))
+  console.log('whatsapp webhook:', messages.length, 'message(s) for phone id', body?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id)
   for (const m of messages) {
     try {
       await handle(m)
