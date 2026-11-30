@@ -47,13 +47,18 @@ export const isEnglish = (l?: Lang | null) => !l || /^en\b/i.test(l.code)
 export const isRtl = (l?: Lang | null) => !!l && (/^(ur|ar|fa|he|ps|sd|ks|ug|yi|dv)\b/i.test(l.code) || /urdu|arabic|persian|farsi|hebrew|pashto|sindhi|kashmiri/i.test(l.name))
 
 /* ---------- translation cache ---------- */
+// v2: version 1 also saved failed answers (English sent back while Gemini was busy) as translations, so they stuck
+const CACHE = 'shelftheory.i18n2.'
+try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('shelftheory.i18n.')) localStorage.removeItem(k)
+} catch {}
 const memo = new Map<string, Map<string, string>>()
 const store = (l: Lang) => {
   let m = memo.get(l.code)
   if (!m) {
     m = new Map()
     try {
-      for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(`shelftheory.i18n.${l.code}`) || '{}') as Record<string, string>)) m.set(k, v)
+      for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(`${CACHE}${l.code}`) || '{}') as Record<string, string>)) m.set(k, v)
     } catch {}
     memo.set(l.code, m)
   }
@@ -64,7 +69,7 @@ const persist = (l: Lang) => {
   window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     try {
-      localStorage.setItem(`shelftheory.i18n.${l.code}`, JSON.stringify(Object.fromEntries(store(l))))
+      localStorage.setItem(`${CACHE}${l.code}`, JSON.stringify(Object.fromEntries(store(l))))
     } catch {}
   }, 400)
 }
@@ -79,7 +84,8 @@ export async function translate(strings: string[], l: Lang): Promise<string[]> {
     try {
       const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'translate', payload: { code: l.code, name: l.name, strings: part } }), signal: AbortSignal.timeout(40_000) })
       const b = r.ok ? ((await r.json()) as { strings?: string[] }) : null
-      if (b?.strings?.length === part.length) part.forEach((s, j) => m.set(s, b.strings![j]))
+      // an answer identical to the English is a failed translation (the server sends the English back): ask again later
+      if (b?.strings?.length === part.length) part.forEach((s, j) => b.strings![j] !== s && m.set(s, b.strings![j]))
     } catch {}
   }
   if (todo.length) persist(l)
@@ -122,13 +128,23 @@ export function startTranslator(l: Lang, root: HTMLElement = document.body): () 
     window.clearTimeout(timer)
     timer = window.setTimeout(flush, 120)
   }
+  const tries = new Map<string, number>()
+  let stopped = false
   const flush = async () => {
     const keys = [...waiting.keys()]
-    if (!keys.length) return
+    if (!keys.length || stopped) return
     const jobs = keys.map((k) => [k, waiting.get(k)!] as const)
     waiting.clear()
     await translate(keys, l)
-    for (const [, fns] of jobs) fns.forEach((f) => f())
+    for (const [k, fns] of jobs) {
+      if (m.has(k)) fns.forEach((f) => f())
+      else {
+        // not translated yet (Gemini busy): try again a little later, a few times
+        const n = (tries.get(k) ?? 0) + 1
+        tries.set(k, n)
+        if (n <= 4) window.setTimeout(() => fns.forEach((f) => want(k, f)), 4000 * n)
+      }
+    }
   }
 
   const doText = (n: Text) => {
@@ -223,6 +239,7 @@ export function startTranslator(l: Lang, root: HTMLElement = document.body): () 
   document.documentElement.lang = l.code.startsWith('x-') ? 'und' : l.code
 
   return () => {
+    stopped = true
     obs.disconnect()
     titleObs.disconnect()
     if (document.title === titleMine) document.title = titleEn
