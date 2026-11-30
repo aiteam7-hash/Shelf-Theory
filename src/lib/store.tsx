@@ -37,6 +37,7 @@ interface Ctx {
   user: Account | null
   accounts: Account[]
   signInAs: (account: Account) => void
+  setLang: (lang: NonNullable<Account['lang']>) => void
   /** `admin`: Supabase's profiles row says admin, which outranks the brand or store this browser remembers. */
   signInGoogle: (g: GoogleIdentity, profile: SignupInput | null, admin?: boolean) => GoogleResult
   signOut: () => void
@@ -146,7 +147,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const [accounts, setAccounts] = useState<Account[]>(loadAccounts)
-  const account = accounts.find((a) => a.id === session.userId)
+  const found = accounts.find((a) => a.id === session.userId)
+  // demo accounts are rebuilt from code on every load, so a language chosen on one is read back from its own key
+  const account = useMemo(() => {
+    if (!found || found.lang) return found
+    try {
+      const l = JSON.parse(localStorage.getItem(`shelftheory.lang.${found.id}`) || 'null')
+      return l ? { ...found, lang: l } : found
+    } catch {
+      return found
+    }
+  }, [found])
   // an account whose brand or store disappeared (e.g. after Reset demo) counts as signed out
   const user = account && (account.role === 'admin' || db.suppliers.some((s) => s.id === account.supplierId) || db.stores.some((s) => s.id === account.storeId)) ? account : null
 
@@ -181,14 +192,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [accounts, run, signInAs],
   )
+  const setLang = useCallback(
+    (lang: NonNullable<Account['lang']>) => {
+      if (!account) return
+      const next = accounts.map((a) => (a.id === account.id ? { ...a, lang } : a))
+      setAccounts(next)
+      // demo accounts are rebuilt from code on load, so their choice is kept separately
+      saveAccounts(next)
+      try {
+        localStorage.setItem(`shelftheory.lang.${account.id}`, JSON.stringify(lang))
+      } catch {}
+    },
+    [account, accounts],
+  )
   const signOut = useCallback(() => {
     setSession({ userId: undefined })
     void supabaseSignOut()
   }, [setSession])
 
   const value = useMemo(
-    () => ({ db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut }),
-    [db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut],
+    () => ({ db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut, setLang }),
+    [db, ready, session, setSession, run, toasts, toast, resetDemo, saving, user, accounts, signInAs, signInGoogle, signOut, setLang],
   )
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }

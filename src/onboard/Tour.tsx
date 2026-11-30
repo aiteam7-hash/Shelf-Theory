@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { speak, stopSpeaking } from './voice'
+import { useStore } from '../lib/store'
+import { isEnglish, translateOne } from '../lib/i18n'
 
 type Step = { at?: string; title: string; body: string }
 
@@ -55,10 +57,21 @@ export function Tour({ role, voice, onDone }: { role: 'supplier' | 'retailer'; v
     }
   }, [s.at])
 
+  // the card's text is translated on the page; the spoken line is translated here, in the account's language
+  const lang = useStore().user?.lang
   useEffect(() => {
-    if (voice) void speak(`${s.title}. ${s.body}`)
-    return () => stopSpeaking()
-  }, [i, voice, s.title, s.body])
+    if (!voice) return
+    let off = false
+    const line = `${s.title}. ${s.body}`
+    void (async () => {
+      const said = isEnglish(lang) ? line : await translateOne(line, lang!)
+      if (!off) void speak(said, undefined, lang?.code.startsWith('x-') ? 'en-IN' : (lang?.code ?? 'en-IN'))
+    })()
+    return () => {
+      off = true
+      stopSpeaking()
+    }
+  }, [i, voice, s.title, s.body, lang])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

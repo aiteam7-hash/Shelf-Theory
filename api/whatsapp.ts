@@ -4,7 +4,9 @@
 import { createHash, randomInt } from 'node:crypto'
 import { loadDb, saveDb, sb, serviceReady, userFromToken } from '../server/db.js'
 import { cleanPhone, connectedText, HELP_BRAND, HELP_STORE, reply, signatureOk, type Incoming, type Link } from '../server/whatsapp.js'
-import { notify, sendText, TEMPLATES, waReady } from '../server/wa.js'
+import { notify, parseLang, sendText, TEMPLATES, waReady } from '../server/wa.js'
+import { isEnglish, translateText, type Lang } from '../server/translate.js'
+import { langFromName } from '../src/lib/i18n.js'
 import { deliver, events, sendReminders } from '../server/notify.js'
 import { today } from '../src/lib/format.js'
 import { verifyShelfPhoto } from '../server/ai.js'
@@ -29,6 +31,7 @@ export async function POST(req: Request) {
   if (action === 'link') return linkCode(req)
   if (action === 'welcome') return welcome(req)
   if (action === 'status') return status(req)
+  if (action === 'lang') return setLang(req)
   const raw = await req.text()
   // one line per call: Vercel's log view only shows what a function prints
   if (!signatureOk(raw, req.headers.get('x-hub-signature-256'), env('WHATSAPP_APP_SECRET'))) {
@@ -74,18 +77,33 @@ async function handle(m: any) {
     const { data: row } = await sb().from('wa_codes').select('*').eq('code', code).gt('expires_at', new Date().toISOString()).maybeSingle()
     if (!row) return send(phone, 'That code is not valid or has expired. Make a new one from Connect WhatsApp in your workspace.')
     await sb().from('wa_codes').delete().eq('code', code)
-    await sb().from('wa_links').upsert({ phone, role: row.role, supplier_id: row.supplier_id, store_id: row.store_id, name: row.name ?? null, pending: null, linked_at: new Date().toISOString() })
-    return send(phone, connectedText(row.role, row.name))
+    await sb().from('wa_links').upsert({ phone, role: row.role, supplier_id: row.supplier_id, store_id: row.store_id, name: row.name ?? null, lang: row.lang ?? null, pending: null, linked_at: new Date().toISOString() })
+    return send(phone, await translateText(connectedText(row.role, row.name), parseLang(row.lang)))
   }
 
-  let incoming: Incoming | null = text ? { text } : null
+  const lang = parseLang(link.lang)
+  const say = async (body: string, l: Lang | null = lang) => send(phone, await translateText(body, l))
+
+  // "LANGUAGE Kannada" (or "bhasha hindi") switches the bot's language for this number
+  const switchTo = text.match(/^\s*(?:language|lang|bhasha|bhaasha|bhashe)\s*[:-]?\s*(.+)$/i)?.[1]
+  if (switchTo) {
+    const l = langFromName(switchTo)
+    if (!l) return say('Send LANGUAGE and the language, e.g. LANGUAGE Kannada.')
+    await sb().from('wa_links').update({ lang: isEnglish(l) ? null : JSON.stringify({ code: l.code, name: l.name }) }).eq('phone', phone)
+    return say(`Done. I will write to you in ${l.name} from now on. Send LANGUAGE English to switch back.`, isEnglish(l) ? null : l)
+  }
+
+  // the bot understands English commands: other languages are put into English first (numbers kept)
+  const plain = /^\s*(\d+|yes|no|y|n|ok|stock|trials?|help|menu)\s*$/i.test(text)
+  const english = text && !isEnglish(lang) && !plain ? await translateText(text, { code: 'to-en', name: 'English' }) : text
+  let incoming: Incoming | null = english ? { text: english } : null
   const db = await loadDb()
   if (m.type === 'image' && m.image?.id) {
     const f = await savePhotoFile(m.image.id, phone)
     const verdict = link.role === 'retailer' ? await checkPhoto(db, link as Link, f) : null
     incoming = { photo: { url: f.url, hash: f.hash, verdict } }
   }
-  if (!incoming) return send(phone, link.role === 'retailer' ? HELP_STORE : HELP_BRAND)
+  if (!incoming) return say(link.role === 'retailer' ? HELP_STORE : HELP_BRAND)
 
   const before = structuredClone(db)
   const out = reply(db, link as Link, incoming)
@@ -94,7 +112,7 @@ async function handle(m: any) {
     await deliver(events(before, db))
   }
   await sb().from('wa_links').update({ pending: out.pending }).eq('phone', phone)
-  await send(phone, out.text)
+  await say(out.text)
 }
 
 /** Shelf AI compares the new photo with the store's last few photos on its live trials (genuine? a repeat?). */
@@ -143,9 +161,10 @@ async function who(req: Request): Promise<{ who: Who; body: any } | Response> {
   return { who: { role: b.role, supplier_id: b.role === 'supplier' ? b.supplierId : null, store_id: b.role === 'retailer' ? b.storeId : null }, body: b }
 }
 
-async function newCode(w: Who, extra: { phone?: string; name?: string }, minutes: number) {
+async function newCode(w: Who, extra: { phone?: string; name?: string; lang?: Lang | null }, minutes: number) {
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
-  const { error } = await sb().from('wa_codes').insert({ code, ...w, phone: extra.phone ?? null, name: extra.name ?? null, expires_at: new Date(Date.now() + minutes * 60_000).toISOString() })
+  const lang = extra.lang && !isEnglish(extra.lang) ? JSON.stringify({ code: extra.lang.code, name: extra.lang.name }) : null
+  const { error } = await sb().from('wa_codes').insert({ code, ...w, phone: extra.phone ?? null, name: extra.name ?? null, lang, expires_at: new Date(Date.now() + minutes * 60_000).toISOString() })
   return error ? null : code
 }
 
@@ -160,7 +179,7 @@ async function linkCode(req: Request) {
   if (r instanceof Response) return r
   const linked = await linkedTo(r.who)
   if (linked) return Response.json({ linked: true, phone: linked.phone, number: env('WHATSAPP_DISPLAY_NUMBER') })
-  const code = await newCode(r.who, {}, 15)
+  const code = await newCode(r.who, { lang: parseLang(r.body.lang) }, 15)
   if (!code) return Response.json({ error: 'try-again' }, { status: 500 })
   return Response.json({ code, number: env('WHATSAPP_DISPLAY_NUMBER') })
 }
@@ -203,4 +222,14 @@ async function remind(req: Request) {
   const sent = await sendReminders(await loadDb(), today())
   console.log('whatsapp reminders sent:', sent)
   return Response.json({ sent })
+}
+
+/** The workspace's language setting: every number linked to this brand or store switches with it. */
+async function setLang(req: Request) {
+  const r = await who(req)
+  if (r instanceof Response) return r
+  const l = parseLang(r.body.lang)
+  const col = r.who.role === 'supplier' ? 'supplier_id' : 'store_id'
+  await sb().from('wa_links').update({ lang: l && !isEnglish(l) ? JSON.stringify(l) : null }).eq(col, r.who.supplier_id ?? r.who.store_id)
+  return new Response(null, { status: 204 })
 }

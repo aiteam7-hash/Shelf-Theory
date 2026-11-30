@@ -4,6 +4,7 @@ import type { Booking, DB } from '../src/lib/types.js'
 import { byId, dayInfos, penaltyDays, returnOpensOn } from '../src/lib/logic.js'
 import { fmtDate } from '../src/lib/format.js'
 import { notify, phonesFor, TEMPLATES, waReady } from './wa.js'
+import { translateText } from './translate.js'
 
 export interface Event {
   to: { supplierId: string } | { storeId: string }
@@ -99,7 +100,10 @@ export async function deliver(list: Event[]) {
   if (!list.length || !waReady()) return
   await Promise.allSettled(
     list.map(async (e) => {
-      for (const phone of await phonesFor(e.to)) await notify(phone, TEMPLATES.update, [e.text], e.text)
+      for (const { phone, lang } of await phonesFor(e.to)) {
+        const text = await translateText(e.text, lang)
+        await notify(phone, TEMPLATES.update, [text], text)
+      }
     }),
   )
 }
@@ -109,8 +113,9 @@ export async function sendReminders(db: DB, now: string) {
   if (!waReady()) return 0
   let sent = 0
   for (const r of reminders(db, now)) {
-    for (const phone of await phonesFor({ storeId: r.storeId })) {
-      const ok = r.kind === 'due' ? await notify(phone, TEMPLATES.photo, r.params, r.text) : await notify(phone, TEMPLATES.update, [r.text], r.text)
+    for (const { phone, lang } of await phonesFor({ storeId: r.storeId })) {
+      const [text, p0, p1] = await Promise.all([r.text, ...r.params].map((t) => translateText(t, lang)))
+      const ok = r.kind === 'due' ? await notify(phone, TEMPLATES.photo, [p0, p1], text) : await notify(phone, TEMPLATES.update, [text], text)
       if (ok) sent++
     }
   }

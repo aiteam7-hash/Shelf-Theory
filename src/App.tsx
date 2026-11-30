@@ -21,6 +21,7 @@ const AdminApp = lazy(() => import('./workspace/admin'))
 import { cn } from './lib/utils'
 import { HOME } from './lib/auth'
 import { rupees } from './lib/format'
+import { LanguageRoot } from './components/Language'
 
 const NAV = [
   { to: '/shelves', label: 'Open shelves', guide: 'shelves' },
@@ -333,6 +334,7 @@ export default function App() {
       <Toasts />
       <AskPalette />
       <AssistantBubble />
+      <LanguageRoot />
     </>
   )
 }

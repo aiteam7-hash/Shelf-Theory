@@ -2,6 +2,7 @@
 // (api/state.ts). Replies inside Meta's 24-hour window can be free text; anything the business starts needs an approved
 // template, so `notify` tries the template first and falls back to text (which Meta only delivers inside the window).
 import { sb } from './db.js'
+import type { Lang } from './translate.js'
 
 const GRAPH = 'https://graph.facebook.com/v21.0'
 const env = (k: string) => process.env[k] ?? ''
@@ -45,13 +46,23 @@ export async function notify(to: string, template: string, params: string[], tex
   return sendText(to, text)
 }
 
-/** Linked WhatsApp numbers for a brand or a store. */
-export async function phonesFor(who: { supplierId?: string; storeId?: string }): Promise<string[]> {
+/** wa_links.lang holds the account's language as JSON ({code, name}); null means English. */
+export const parseLang = (v: unknown): Lang | null => {
+  try {
+    const l = typeof v === 'string' ? JSON.parse(v) : v
+    return l && typeof l.code === 'string' && typeof l.name === 'string' ? { code: l.code, name: l.name } : null
+  } catch {
+    return null
+  }
+}
+
+/** Linked WhatsApp numbers for a brand or a store, each with its language. */
+export async function phonesFor(who: { supplierId?: string; storeId?: string }): Promise<{ phone: string; lang: Lang | null }[]> {
   const col = who.supplierId ? 'supplier_id' : 'store_id'
   const id = who.supplierId ?? who.storeId
   if (!id) return []
-  const { data } = await sb().from('wa_links').select('phone').eq(col, id)
-  return (data ?? []).map((r: { phone: string }) => r.phone)
+  const { data } = await sb().from('wa_links').select('phone, lang').eq(col, id)
+  return (data ?? []).map((r: { phone: string; lang: string | null }) => ({ phone: r.phone, lang: parseLang(r.lang) }))
 }
 
 export const waReady = () => Boolean(env('WHATSAPP_TOKEN') && env('WHATSAPP_PHONE_NUMBER_ID'))

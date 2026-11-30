@@ -24,7 +24,7 @@ const HELLO: Record<WsRole, string> = {
 }
 
 function useShelfAI(role: WsRole, id: string, onGuide?: () => void) {
-  const { db } = useStore()
+  const { db, user } = useStore()
   const reduce = useReducedMotion()
   const [msgs, setMsgs] = useState<Msg[]>([{ from: 'ai', text: HELLO[role] }])
   const [busy, setBusy] = useState(false)
@@ -49,7 +49,7 @@ function useShelfAI(role: WsRole, id: string, onGuide?: () => void) {
     if (quick) return say({ from: 'ai', text: quick })
     setBusy(true)
     try {
-      const out = await write('chat', `${workspaceFacts(db, role, id)}\nAnswer language: English.\nQuestion: ${q}`, `I can answer questions about your trials, shelf photos, penalty days, stock, returns and requests, and show you where things are. Try: ${SUGGEST[role].join(' · ')}`)
+      const out = await write('chat', `${workspaceFacts(db, role, id)}\nAnswer language: ${user?.lang?.name ?? 'English'}.\nQuestion: ${q}`, `I can answer questions about your trials, shelf photos, penalty days, stock, returns and requests, and show you where things are. Try: ${SUGGEST[role].join(' · ')}`)
       say({ from: 'ai', text: out.data })
     } finally {
       setBusy(false)

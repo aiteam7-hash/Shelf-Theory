@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { LayoutDashboard, LogOut, MessageCircle, Mic, RotateCcw } from 'lucide-react'
+import { Languages, LayoutDashboard, LogOut, MessageCircle, Mic, RotateCcw } from 'lucide-react'
 import { replayOnboarding } from '../onboard/flag'
 import { useStore } from '../lib/store'
 import { cn } from '../lib/utils'
 import { HOME } from '../lib/auth'
 import { ConnectWhatsApp } from './ConnectWhatsApp'
+import { LanguageDialog } from './Language'
 
 const ROLE: Record<string, string> = { supplier: 'Brand', retailer: 'Store owner', admin: 'Shelf Theory admin' }
 export const initials = (name: string) =>
@@ -22,6 +23,7 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const [wa, setWa] = useState(false)
+  const [lang, setLang] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -97,6 +99,18 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
             <button
               role="menuitem"
               type="button"
+              data-guide="language"
+              data-guide-tip="Change it here"
+              onClick={() => {
+                setOpen(false)
+                setLang(true)
+              }}
+            >
+              <Languages size={16} /> Language{user.lang ? <span className="acct-lang" translate="no">{user.lang.native ?? user.lang.name}</span> : null}
+            </button>
+            <button
+              role="menuitem"
+              type="button"
               onClick={() => {
                 setOpen(false)
                 if (confirm('Reset all marketplace data to the demo starting point? Accounts you created are kept, but their brand or store is removed.')) resetDemo()
@@ -119,6 +133,7 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
         )}
       </AnimatePresence>
       {wa && <ConnectWhatsApp user={user} onClose={() => setWa(false)} />}
+      {lang && <LanguageDialog onClose={() => setLang(false)} />}
     </div>
   )
 }

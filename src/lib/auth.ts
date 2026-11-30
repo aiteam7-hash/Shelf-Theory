@@ -12,6 +12,8 @@ export interface Account {
   avatar?: string
   createdAt: string
   demo?: boolean
+  /** the workspace, Shelf AI, Arjun and WhatsApp messages use this language; English when unset */
+  lang?: { code: string; name: string; native?: string }
 }
 
 export const HOME: Record<Role, string> = { supplier: "/app/supplier/overview", retailer: "/app/retailer/today", admin: "/app/admin/overview" }

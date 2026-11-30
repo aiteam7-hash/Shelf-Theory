@@ -43,6 +43,24 @@ async function voice() {
   return picked
 }
 
+/** A voice that speaks `lang` (kn-IN, hi-IN…): a male one when the browser has it; null when it has none for that language. */
+export function pickFor(list: Pick<SpeechSynthesisVoice, 'name' | 'lang'>[], lang: string) {
+  const base = lang.split('-')[0].toLowerCase()
+  const same = list.filter((v) => v.lang.toLowerCase().replace('_', '-').split('-')[0] === base)
+  if (!same.length) return null
+  const exact = same.filter((v) => v.lang.toLowerCase().replace('_', '-') === lang.toLowerCase())
+  const pool = exact.length ? exact : same
+  for (const re of MALE) {
+    const v = pool.find((x) => re.test(x.name) && !FEMALE.test(x.name))
+    if (v) return { voice: v, male: true }
+  }
+  return { voice: pool.find((x) => !FEMALE.test(x.name)) ?? pool[0], male: false }
+}
+/** True when this browser has a voice for `lang`; otherwise speech falls back to the English voice. */
+export async function hasVoiceFor(lang: string) {
+  return /^en/i.test(lang) || !!pickFor(await voices(), lang)
+}
+
 export const canSpeak = () => !!synth()
 export const voiceName = async () => (await voice())?.name ?? null
 
@@ -50,10 +68,12 @@ export const voiceName = async () => (await voice())?.name ?? null
  * Speaks and resolves when done: true if it was heard, false if the browser blocked it (no click on the page yet)
  * or has no voice. `onWord` gets the character index and the word as each word starts, for live captions and lip-sync.
  */
-export async function speak(text: string, onWord?: (i: number, word: string) => void): Promise<boolean> {
+export async function speak(text: string, onWord?: (i: number, word: string) => void, lang = 'en-IN'): Promise<boolean> {
   const s = synth()
   if (!s) return false
-  const v = await voice()
+  const other = /^en/i.test(lang) ? null : pickFor(await voices(), lang)
+  const v = other ? (other.voice as SpeechSynthesisVoice) : await voice()
+  const low = other ? !other.male : lowPitch
   // Chrome can silently drop an utterance queued in the same tick as cancel(): cancel only when needed, then let it settle
   if (s.speaking || s.pending) {
     s.cancel()
@@ -64,10 +84,10 @@ export async function speak(text: string, onWord?: (i: number, word: string) => 
     // Chrome drops end events for utterances it has garbage-collected: hold on to it until it is done
     live = u
     if (v) u.voice = v
-    u.lang = v?.lang ?? 'en-IN'
+    u.lang = other ? v!.lang : /^en/i.test(lang) ? (v?.lang ?? 'en-IN') : lang
     u.rate = 1
     u.volume = 1
-    u.pitch = lowPitch ? 0.8 : 1
+    u.pitch = low ? 0.8 : 1
     let started = false
     let finished = false
     const done = (heard = started) => {

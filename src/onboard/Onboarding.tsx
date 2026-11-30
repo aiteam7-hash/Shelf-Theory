@@ -6,7 +6,9 @@ import { saveProduct, saveShelf } from '../lib/actions'
 import { downscale } from '../components/ui'
 import { photoSrc } from '../lib/photos'
 import { BRAND, STORE, applyStoreAnswers, brandAbout, brandProduct, matchOption, storeShelf, summary, type Answers, type Ask } from './script'
-import { canListen, canSpeak, listen, speak, stopSpeaking } from './voice'
+import { canListen, canSpeak, hasVoiceFor, listen, speak, stopSpeaking } from './voice'
+import { ENGLISH, isEnglish, translate, type Lang } from '../lib/i18n'
+import { LanguagePicker, useSetLang } from '../components/Language'
 import { Tour } from './Tour'
 import { Avatar } from './Avatar'
 import { REPLAY, clearOnboarding, onboardingPending } from './flag'
@@ -64,8 +66,13 @@ export function Onboarding({ accountId, role, name, businessId, business, needsS
 }
 
 function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Role; name: string; businessId: string; business: string; onDone: (voice: boolean) => void; onSkip: () => void }) {
-  const { run } = useStore()
+  const { run, user } = useStore()
+  const setAccountLang = useSetLang()
   const script: Ask[] = role === 'supplier' ? BRAND : STORE
+  // the first question is the language; everything after is said, shown and understood in it
+  const [chosen, setChosen] = useState(false)
+  const langRef = useRef<Lang>(user?.lang ?? ENGLISH)
+  const [voiceNote, setVoiceNote] = useState('')
   const first = name.split(' ')[0] || 'there'
   const [started, setStarted] = useState(false)
   const [blocked, setBlocked] = useState(false) // the browser refused speech until the page is tapped
@@ -103,7 +110,11 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
   const recap = step === script.length
 
   /** Shows the line typing out and, with voice on, says it; the caption keeps up with the spoken word. */
-  const say = useCallback(async (line: string, list?: string[]) => {
+  const say = useCallback(async (source: string, sourceList?: string[]) => {
+    const l = langRef.current
+    const [line, ...rest] = isEnglish(l) ? [source, ...(sourceList ?? [])] : await translate([source, ...(sourceList ?? [])], l)
+    const list = sourceList ? rest : undefined
+    if (!alive.current) return
     setMsgs((m) => [...m, { from: 'agent', text: line, list }])
     setShown(0)
     let typed = 0
@@ -114,10 +125,14 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     }, 28)
     if (voiceRef.current) {
       setMode('speaking')
-      const heard = await speak([line, ...(list ?? [])].join('. '), (i, w) => {
-        setShown((s) => Math.max(s, Math.min(line.length, i + 12)))
-        lips.current?.(w)
-      })
+      const heard = await speak(
+        [line, ...(list ?? [])].join('. '),
+        (i, w) => {
+          setShown((s) => Math.max(s, Math.min(line.length, i + 12)))
+          lips.current?.(w)
+        },
+        langRef.current.code,
+      )
       if (alive.current) setMode('idle')
       if (!heard && alive.current && voiceRef.current) {
         // blocked: carry on as a typed chat; the first tap on the page switches the voice on
@@ -135,7 +150,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     if (!voiceRef.current || !canListen()) return
     setHeard('')
     setMode('listening')
-    const l = listen(setHeard)
+    const l = listen(setHeard, langRef.current.code.startsWith('x-') ? 'en-IN' : langRef.current.code)
     stopListen.current = l.stop
     try {
       const t = await l.done
@@ -152,8 +167,9 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
   // ask the current question; answers arrive by tap, typing or voice
   const answerRef = useRef<(v: string | string[], shownAs?: string, photo?: string) => void>(() => {})
   const voiceAnswer = useCallback(
-    (ask: Ask, said: string) => {
-      if (ask.kind === 'text') return answerRef.current(said)
+    async (ask: Ask, heardText: string) => {
+      if (ask.kind === 'text') return answerRef.current(heardText)
+      const said = isEnglish(langRef.current) ? heardText : (await translate([heardText], { code: 'to-en', name: 'English' }))[0]
       if (ask.kind === 'choice') {
         const hit = matchOption(said, ask.options)
         if (hit) return answerRef.current(hit)
@@ -162,7 +178,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
         const hits = ask.options.filter((o) => said.toLowerCase().includes(o.toLowerCase().split(' ')[0]))
         if (hits.length) return answerRef.current(hits)
       }
-      void say(`Sorry, I heard “${said}”. Tap an option, or try again with the mic.`)
+      void say(`Sorry, I heard “${heardText}”. Tap an option, or try again with the mic.`)
     },
     [say],
   )
@@ -186,7 +202,11 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     let off = false
     ;(async () => {
       await say('Here is what I have. Shall I set it up?', summary(role, answers))
-      if (!off) void hear((t) => (/\b(yes|yeah|yep|ok|okay|sure|correct|right|go|haan|ha)\b/i.test(t) ? void finish() : void say('No problem. Tap “Start over” to change anything, or “Set it up” when ready.')))
+      if (!off)
+        void hear(async (heardText) => {
+          const t = isEnglish(langRef.current) ? heardText : (await translate([heardText], { code: 'to-en', name: 'English' }))[0]
+          return /\b(yes|yeah|yep|ok|okay|sure|correct|right|go|haan|ha|houdu|avunu|aamaam)\b/i.test(t) ? void finish() : void say('No problem. Tap “Start over” to change anything, or “Set it up” when ready.')
+        })
     })()
     return () => {
       off = true
@@ -210,9 +230,9 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
   // starts by itself, talking if the browser allows it; otherwise as a typed chat until the first tap
   const began = useRef(false)
   useEffect(() => {
-    if (began.current) return
+    if (!chosen || began.current) return
     began.current = true
-    const withVoice = canSpeak()
+    const withVoice = canSpeak() && !voiceNote
     setVoice(withVoice)
     voiceRef.current = withVoice
     setStarted(true)
@@ -220,9 +240,21 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
       await say(`Hey ${first}, welcome to Shelf Theory! I'm ${AGENT}. I'll set up ${business} with you in about a minute. ${canListen() ? 'Just answer out loud, or tap an option.' : 'Tap an option or type your answer.'}`)
       if (alive.current) setStep(0)
     })()
-    // once, on mount
+    // once, after the language is picked
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [chosen])
+
+  const pickLang = async (l: Lang) => {
+    langRef.current = l
+    setAccountLang(l)
+    if (!isEnglish(l) && canSpeak() && !(await hasVoiceFor(l.code))) {
+      // no voice for this language in this browser: Arjun writes instead of speaking
+      voiceRef.current = false
+      setVoice(false)
+      setVoiceNote(`This browser has no ${l.name} voice, so Arjun will write in ${l.name}. Edge and Chrome on Android usually have one.`)
+    }
+    setChosen(true)
+  }
 
   /** First tap or key anywhere: the browser now allows speech, so switch the voice on and repeat the question. */
   const unlock = (target: EventTarget | null) => {
@@ -237,7 +269,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
     if (!line) return
     void (async () => {
       setMode('speaking')
-      await speak([line.text, ...(line.list ?? [])].join('. '), (_, w) => lips.current?.(w))
+      await speak([line.text, ...(line.list ?? [])].join('. '), (_, w) => lips.current?.(w), langRef.current.code)
       if (!alive.current) return
       setMode('idle')
       if (q && q.kind !== 'photo') void hear((t) => voiceAnswer(q, t))
@@ -345,7 +377,14 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
       </aside>
 
       <section className="ob-chat">
-        {(
+        {!chosen && (
+          <div className="ob-lang">
+            <h2 translate="no">Choose your language · अपनी भाषा चुनें · ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ · మీ భాషను ఎంచుకోండి</h2>
+            <p className="muted">Arjun will speak, listen and set up your workspace in it. You can change it later from the account menu.</p>
+            <LanguagePicker value={user?.lang} onPick={(l) => void pickLang(l)} />
+          </div>
+        )}
+        {chosen && (
           <>
             <div className="ob-log" ref={scroller}>
               <AnimatePresence initial={false}>
@@ -353,7 +392,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
                   const isLast = i === msgs.length - 1
                   const t = m.from === 'agent' && isLast ? m.text.slice(0, shown) : m.text
                   return (
-                    <motion.div key={i} className={`ob-msg ob-msg--${m.from}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
+                    <motion.div key={i} className={`ob-msg ob-msg--${m.from}`} data-i18n-skip={m.from === 'agent' ? '' : undefined} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
                       {m.photo && <img src={m.photo} alt="Your shelf" />}
                       <p>
                         {t}
@@ -457,6 +496,7 @@ function Agent({ role, name, businessId, business, onDone, onSkip }: { role: Rol
                   <span style={{ width: `${((step + 1) / script.length) * 100}%` }} />
                 </div>
               )}
+              {voiceNote && <p className="hint">{voiceNote}</p>}
             </div>
           </>
         )}

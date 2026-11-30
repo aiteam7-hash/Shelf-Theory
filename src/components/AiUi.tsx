@@ -3,11 +3,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useInView, useReducedMotion } from 'motion/react'
 import { write, type Source, type WriteKind } from '../lib/ai'
+import { useStore } from '../lib/store'
+import { isEnglish, translateOne } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import './aiui.css'
 
+/** `text` in the signed-in account's language (translated whole, before it types out); English as it is. */
+export function useInLang(text: string) {
+  const lang = useStore().user?.lang
+  const [out, setOut] = useState(isEnglish(lang) ? text : '')
+  useEffect(() => {
+    if (isEnglish(lang)) return setOut(text)
+    let alive = true
+    setOut('')
+    void translateOne(text, lang!).then((t) => alive && setOut(t))
+    return () => {
+      alive = false
+    }
+  }, [text, lang])
+  return out
+}
+
 /** Streams `text` letter by letter with a blinking cursor once it scrolls into view. Screen readers get the whole text. */
-export function TypeText({ text, speed = 55, className, as: Tag = 'p' }: { text: string; speed?: number; className?: string; as?: 'p' | 'span' | 'div' }) {
+export function TypeText({ text: source, speed = 55, className, as: Tag = 'p' }: { text: string; speed?: number; className?: string; as?: 'p' | 'span' | 'div' }) {
+  // translated as a whole sentence first: the page translator must not see the half-typed text (data-i18n-skip)
+  const text = useInLang(source)
   const reduce = useReducedMotion()
   const ref = useRef<HTMLElement>(null)
   const seen = useInView(ref, { once: true, margin: '-10% 0px' })
@@ -31,7 +51,7 @@ export function TypeText({ text, speed = 55, className, as: Tag = 'p' }: { text:
   }, [seen, text, speed, reduce])
   const typing = n < text.length
   return (
-    <Tag ref={ref as never} className={cn('ai-type', className)}>
+    <Tag ref={ref as never} className={cn('ai-type', className)} data-i18n-skip="">
       <span className="sr-only">{text}</span>
       <span aria-hidden="true">
         {text.slice(0, n)}

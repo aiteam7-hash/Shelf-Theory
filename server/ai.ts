@@ -1,7 +1,7 @@
 // Server-side Gemini calls for src/lib/ai. Runs in the Vercel function (api/ai.ts) and the Vite dev server; the key
 // (GEMINI_API_KEY) never reaches the browser. Without a key every task answers 503 and the client uses its demo results.
 
-export type AiTask = 'detect' | 'understand' | 'write' | 'listing'
+export type AiTask = 'detect' | 'understand' | 'write' | 'listing' | 'translate'
 export interface AiResult {
   status: number
   body: unknown
@@ -107,6 +107,14 @@ export async function runAi(raw: unknown, key = process.env.GEMINI_API_KEY): Pro
       const prompt = `A kirana store owner spoke this${lang ? ` (language code ${lang})` : ''} about a shelf trial: "${cap(p.text, 500)}". Products on their shelves: ${strings(p.products).join(', ') || 'unknown'}. Rewrite it as one short English sentence in this style, keeping every number exactly: "I sold 5 packets of banana chips today", "sold 32 in total and have 16 left", "2 packets are damaged", "start a return". Return JSON {"command": "...", "confidence": 0-1}.`
       const out = JSON.parse(await gemini(key, [{ text: prompt }], true)) as { command?: string; confidence?: number }
       return { status: 200, body: { command: cap(out.command, 300), confidence: Math.min(1, Math.max(0, Number(out.confidence) || 0)) } }
+    }
+    if (req.task === 'translate') {
+      const name = cap(p.name, 40).trim()
+      const code = cap(p.code, 24).trim() || `x-${name.toLowerCase()}`
+      const list = Array.isArray(p.strings) ? p.strings.filter((x): x is string => typeof x === 'string').slice(0, 300).map((x) => x.slice(0, 1000)) : []
+      if (!name || !list.length) return { status: 400, body: { error: 'bad-request' } }
+      const { translateStrings } = await import('./translate.js')
+      return { status: 200, body: { strings: await translateStrings(list, { code, name }) } }
     }
     if (req.task === 'write') {
       const kind = cap(p.kind, 20)

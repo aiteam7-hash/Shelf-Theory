@@ -81,6 +81,19 @@
   .acct-btn { display: grid; width: 42px; height: 42px; border-radius: 999px; border: 0; padding: 0; background: transparent; cursor: pointer; }
   .avatar { display: grid; place-items: center; width: 40px; height: 40px; margin: 1px; border-radius: 999px; background: var(--oxblood); color: #fff; font: 600 13px/1 var(--sans); letter-spacing: .04em; box-shadow: 0 0 0 2px var(--ivory), 0 0 0 3px var(--brass); }
   .acct-menu { position: absolute; right: 0; top: calc(100% + 10px); width: 270px; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 24px 60px -24px rgba(36, 31, 27, .5); padding: 6px; z-index: 90; transform-origin: top right; }
+  .acct-menu .acct-lang { margin-left: auto; color: var(--muted); font-size: 13px; }
+  /* language picker (components/Language.tsx) */
+  .lang-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .lang-opt { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 56px; padding: 8px 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+  .lang-opt b { font-size: 16px; font-weight: 600; }
+  .lang-opt span { font-size: 12px; color: var(--muted); }
+  .lang-opt svg { position: absolute; top: 8px; right: 8px; color: var(--oxblood); }
+  .lang-opt:hover { border-color: var(--ink); }
+  .lang-opt.on { border-color: var(--oxblood); box-shadow: 0 0 0 2px color-mix(in srgb, var(--oxblood) 18%, transparent); }
+  .lang-type { margin-top: 14px; display: grid; gap: 6px; }
+  .lang-type label { font-size: 13px; font-weight: 600; }
+  .lang-type > div { display: flex; gap: 8px; }
+  .lang-type input { flex: 1; min-height: 42px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font: inherit; }
   .acct-menu.up { top: auto; bottom: calc(100% + 10px); left: -6px; right: auto; width: 236px; transform-origin: bottom left; }
   .acct-id { display: flex; flex-direction: column; gap: 2px; padding: 10px 10px 12px; border-bottom: 1px solid var(--rule-s); margin-bottom: 4px; }
   .acct-id b { font: 400 21px/1.15 var(--serif); }

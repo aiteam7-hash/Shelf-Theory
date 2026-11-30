@@ -23,7 +23,7 @@ export function ConnectWhatsApp({ user, onClose }: { user: Account; onClose: () 
         const r = await fetch('/api/whatsapp?action=link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-          body: JSON.stringify({ role: user.role, supplierId: user.supplierId, storeId: user.storeId }),
+          body: JSON.stringify({ role: user.role, supplierId: user.supplierId, storeId: user.storeId, lang: user.lang ?? null }),
         })
         const b = await r.json().catch(() => ({}))
         if (!alive) return
