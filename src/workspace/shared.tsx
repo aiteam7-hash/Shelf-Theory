@@ -39,6 +39,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CommandPalette } from './CommandPalette'
+import { WorkspaceAIBubble } from './WorkspaceAI'
 import { Count } from './Figure'
 import './workspace.css'
 
@@ -93,7 +94,7 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
   const cur = inside.find((i) => loc.pathname.startsWith(i.to) || (i.match && loc.pathname.startsWith(i.match)))
   const deep = cur && loc.pathname !== cur.to
   const link = (i: NavItem) => (
-    <NavLink key={i.to} to={i.to} className={() => cn('ws-link', cur === i && 'is-on')} aria-current={cur === i ? 'page' : undefined}>
+    <NavLink key={i.to} to={i.to} className={() => cn('ws-link', cur === i && 'is-on')} aria-current={cur === i ? 'page' : undefined} data-guide={i.to.split('/').filter(Boolean).at(-1)} data-guide-tip={`${i.label} here`}>
       <i.icon size={18} strokeWidth={1.75} aria-hidden />
       <span>{i.label}</span>
       {!!i.count && <span className="ws-count" aria-label={`${i.count} pending`}>{i.count}</span>}
@@ -153,6 +154,7 @@ export function WorkspaceShell({ who, sub, items }: { who: string; sub: string; 
         <div ref={setHost} className="ws-portal" />
       </div>
       <CommandPalette open={cmd} onOpenChange={setCmd} role={role} nav={items} />
+      {biz && (role === 'supplier' || role === 'retailer') && <WorkspaceAIBubble key={biz} role={role} id={biz} />}
       {user && biz && (user.role === 'supplier' || user.role === 'retailer') && <Onboarding accountId={user.id} role={user.role} name={user.name} businessId={biz} business={who} needsSetup={user.role === 'supplier' ? !db.products.some((p) => p.supplierId === biz) : !db.shelves.some((x) => x.storeId === biz)} />}
     </div>
     </PortalHost.Provider>

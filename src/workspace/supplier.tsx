@@ -24,7 +24,7 @@ import { ProductPack } from '../art/art'
 import { IdCell, Kpi, RowMenu, Thumb, PageHead, QueryThread, Tasks, TrialDetail, WorkspaceShell, WsSheet, evidenceCell, storeThumb } from './shared'
 import { AiLine } from '../components/AiUi'
 import { BannerStudio, DescriptionField, PhotoToListing } from './ProductAI'
-import { AskData } from './AskData'
+import { WorkspaceAIPanel } from './WorkspaceAI'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ByStore, SoldPerDay, Sparkline } from './LazyCharts'
 import { dailySold, trialWindow } from './series'
@@ -122,7 +122,7 @@ function Overview() {
         <Kpi label="Completed trials" value={<Count n={done.length} />} to="/app/supplier/performance" />
         <Kpi label="Shelf fees paid" value={<Rupees paise={bookings.filter((b) => b.paymentId).reduce((a, b) => a + bookingMoney(db, b).netFee, 0)} />} note="net of credits" to="/app/supplier/payments" />
       </div>
-      <AskData />
+      <WorkspaceAIPanel role="supplier" id={sup.id} />
       <section className="section" aria-labelledby="todo-h">
         <h2 id="todo-h">Needs your attention</h2>
         {decisions.length ? <Tasks items={decisions} /> : <Empty title="Nothing needs you today" action={<Link className="btn quiet" to="/shelves">Find a shelf</Link>}>Book a shelf to start a new trial.</Empty>}

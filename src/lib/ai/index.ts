@@ -89,7 +89,7 @@ export async function understand(text: string, lang: Lang, products: string[]): 
 }
 
 /* ---------- text: pitches, reasoning, dispute summaries, insights ---------- */
-export type WriteKind = 'pitch' | 'reasoning' | 'dispute' | 'insight' | 'match' | 'description' | 'plan' | 'tagline'
+export type WriteKind = 'pitch' | 'reasoning' | 'dispute' | 'insight' | 'match' | 'description' | 'plan' | 'tagline' | 'chat'
 /** Gemini writes from `facts`; without it, `fallback` (a sentence built from the same facts) is used. */
 export async function write(kind: WriteKind, facts: string, fallback: string): Promise<Ai<string>> {
   setThinking(true)

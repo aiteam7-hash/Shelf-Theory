@@ -40,7 +40,7 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
   const home = HOME[user.role]
   return (
     <div ref={box} className={cn('acct', className)}>
-      <button type="button" className="acct-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Account: ${user.name}`}>
+      <button type="button" className="acct-btn" data-guide-holds="whatsapp arjun language" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Account: ${user.name}`}>
         <span className="avatar" aria-hidden>
           {initials(business ?? user.name)}
         </span>
@@ -68,6 +68,8 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
               <button
                 role="menuitem"
                 type="button"
+                data-guide="arjun"
+                data-guide-tip="Set up here"
                 onClick={() => {
                   setOpen(false)
                   // the guide lives in the workspace shell: open the workspace first if we are elsewhere
@@ -82,6 +84,8 @@ export function AccountMenu({ up = false, className, showName = false }: { up?: 
               <button
                 role="menuitem"
                 type="button"
+                data-guide="whatsapp"
+                data-guide-tip="Connect here"
                 onClick={() => {
                   setOpen(false)
                   setWa(true)

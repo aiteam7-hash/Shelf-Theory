@@ -1,23 +1,11 @@
-// "Talk to your data": a brand asks a question about its own trials; the answer is computed from its bookings,
-// written up by AiLine (Gemini when connected) and shown as a small bar chart with the deciding row highlighted.
-import { useMemo, useState, type FormEvent } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
-import { useStore } from '../lib/store'
+// A brand's data questions ("which store should I reorder from?"): the answer is computed from its own bookings and
+// shown by Shelf AI (WorkspaceAI.tsx) as a sentence and a small bar chart with the deciding row highlighted.
 import { perfRows, storeOf } from '../lib/logic'
 import { dailySales, trialHealth } from '../lib/ai'
 import { fmtDay, today, addDays } from '../lib/format'
 import type { DB } from '../lib/types'
-import { AiLine } from '../components/AiUi'
-import { cn } from '../lib/utils'
-import './askdata.css'
 
 type Intent = 'reorder' | 'most' | 'attention' | 'week'
-const QUESTIONS: [Intent, string][] = [
-  ['reorder', 'Which store should I reorder from?'],
-  ['most', 'Where did I sell the most?'],
-  ['attention', 'Which trial needs attention?'],
-  ['week', 'How did sales move this week?'],
-]
 
 /** Free text to an intent by keywords; null when the question is not one it can answer. */
 export function intentOf(q: string): Intent | null {
@@ -67,54 +55,4 @@ export function answer(db: DB, supplierId: string, intent: Intent): Answer | nul
   const facts = `Per trial: ${rows.map((x) => `${x.store} (${x.neighbourhood}) ${x.product}: ${x.sold} of ${x.delivered} sold, ${Math.round(x.sellThrough * 100)}% sell-through, ${x.status}`).join('; ')}.`
   const fallback = intent === 'reorder' ? `Reorder from ${r.store} in ${r.neighbourhood}: ${r.sold} of ${r.delivered} ${r.product} packs sold, ${Math.round(r.sellThrough * 100)}% sell-through, the best of your trials.` : `${r.store} in ${r.neighbourhood} sold the most: ${r.sold} packs of ${r.product}.`
   return { bars, win, facts, fallback }
-}
-
-export function AskData() {
-  const { db, session } = useStore()
-  const reduce = useReducedMotion()
-  const [text, setText] = useState('')
-  const [asked, setAsked] = useState<{ q: string; intent: Intent | null } | null>(null)
-  const ans = useMemo(() => (asked?.intent ? answer(db, session.supplierId, asked.intent) : null), [asked, db, session.supplierId])
-  const ask = (q: string, intent = intentOf(q)) => (setAsked({ q, intent }), setText(''))
-  const submit = (e: FormEvent) => (e.preventDefault(), text.trim() && ask(text.trim()))
-  const max = ans ? Math.max(1e-9, ...ans.bars.map((b) => b.value)) : 1
-  return (
-    <section className="section ask-data panel" aria-labelledby="askd-h">
-      <h2 id="askd-h">Ask your data</h2>
-      <form className="askd-in" onSubmit={submit}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Which store should I reorder from?" aria-label="Ask a question about your trials" />
-        <button className="btn accent" type="submit" disabled={!text.trim()}>Ask</button>
-      </form>
-      <div className="askd-chips">
-        {QUESTIONS.map(([i, q]) => (
-          <button key={i} type="button" className={cn(asked?.intent === i && 'on')} onClick={() => ask(q, i)}>{q}</button>
-        ))}
-      </div>
-      {asked && (
-        <div className="askd-out" aria-live="polite">
-          <p className="askd-q">{asked.q}</p>
-          {!asked.intent ? (
-            <p>I can answer: {QUESTIONS.map(([, q]) => q).join(' · ')}</p>
-          ) : !ans ? (
-            <p>Not enough recorded sales yet to answer that.</p>
-          ) : (
-            <>
-              <AiLine key={asked.q + asked.intent} kind="insight" facts={ans.facts} fallback={ans.fallback} />
-              <ul className="askd-bars">
-                {ans.bars.map((b, i) => (
-                  <li key={b.label + i} className={cn(i === ans.win && 'win')}>
-                    <span className="askd-l">{b.label}</span>
-                    <span className="askd-t">
-                      <motion.i key={asked.q} initial={reduce ? false : { scaleX: 0 }} animate={{ scaleX: b.value / max }} style={reduce ? { transform: `scaleX(${b.value / max})` } : undefined} transition={{ duration: 0.7, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }} />
-                    </span>
-                    <span className="askd-v">{b.display}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-    </section>
-  )
 }

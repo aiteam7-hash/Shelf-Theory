@@ -373,7 +373,7 @@ export function AssistantBubble() {
     if (asked.length) {
       setThinking(false)
       setBusy(false)
-      const shown = spotlight(asked)
+      const shown = spotlight(asked) as typeof asked
       // close the chat when the header folds into a menu (site.css, 860px) so the circled links are not under it
       if (shown.length && window.innerWidth <= 860) setOpen(false)
       setMsgs((m) => [...m, { from: 'ai', text: guideReply(asked, shown) }])

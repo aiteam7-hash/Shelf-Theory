@@ -17,3 +17,12 @@
   .askd-v { font: 500 12.5px/1 var(--mono); text-align: right; }
   @media (max-width: 600px) { .askd-bars li { grid-template-columns: minmax(0, 1fr) 70px 40px; } }
 }
+
+/* Shelf AI panel on the workspace home (WorkspaceAI.tsx); the chat parts reuse shelfai.css */
+@layer legacy {
+  .ws-ai { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .ws-ai-h { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+  .ws-ai-h h2 { margin: 0; font-size: 18px; }
+  .ws-ai .sai-msgs.is-compact { max-height: 320px; }
+  .ws-ai .askd-bars, .sai-bubble .askd-bars { margin-top: 10px; }
+}

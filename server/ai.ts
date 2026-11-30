@@ -21,6 +21,7 @@ const WRITE_KINDS: Record<string, string> = {
   description: 'Write a 2-3 sentence retail product description for a kirana shelf listing. Concrete, appetising, no hype words, no emoji, only the facts given.',
   plan: 'Write a short shelf-trial plan for a food brand in 4 numbered steps (book, deliver, watch daily photos, decide on renewal), using only the figures given. Under 110 words.',
   tagline: 'Write one shelf-banner tagline of at most 7 words for this product. No emoji, no quotation marks.',
+  chat: 'You are Shelf AI, the assistant inside a Shelf Theory workspace (a marketplace where food brands book trial shelves in Bengaluru kirana stores, with a verified shelf photo every evening). Answer the question in the facts in 1-3 short, plain sentences, using only the facts given; keep every number exactly. If the facts do not hold the answer, say so and name the workspace page to look at. Answer in the language named in the facts. No emoji, no markdown.',
 }
 
 async function gemini(key: string, parts: unknown[], json: boolean): Promise<string> {

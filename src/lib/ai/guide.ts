@@ -43,21 +43,92 @@ export function guideReply(asked: Guide[], shown: Guide[]): string {
 }
 
 const CLS = 'is-guided'
+const visible = (el: HTMLElement) => el.getClientRects().length > 0
+const find = (kinds: readonly string[]) => kinds.flatMap((k) => [...document.querySelectorAll<HTMLElement>(`[data-guide="${k}"]`)])
 
-/** Circles the matching header links until one is clicked; returns the kinds it found on the page. */
-export function spotlight(kinds: Guide[]): Guide[] {
-  const els = kinds.flatMap((k) => [...document.querySelectorAll<HTMLElement>(`[data-guide="${k}"]`)])
-  if (!els.length) return []
-  // on narrow screens the links sit in the closed menu: open it first
-  if (els.some((el) => !el.getClientRects().length)) document.querySelector<HTMLButtonElement>('.nav__toggle[aria-expanded="false"]')?.click()
+/** Opens whatever hides a target: a menu button that holds it (data-guide-holds), or the button that controls a closed panel. */
+function reveal(kinds: readonly string[], els: HTMLElement[]) {
+  let clicked = false
+  const missing = kinds.filter((k) => !els.some((el) => el.dataset.guide === k))
+  for (const k of missing) {
+    const holder = document.querySelector<HTMLElement>(`[data-guide-holds~="${k}"]:not([aria-expanded="true"])`)
+    if (holder && !clicked) (holder.click(), (clicked = true))
+  }
+  for (const el of els.filter((e) => !visible(e))) {
+    const panel = el.closest<HTMLElement>('[id]')
+    const opener = panel && document.querySelector<HTMLElement>(`[aria-controls="${panel.id}"][aria-expanded="false"]`)
+    if (opener) (opener.click(), (clicked = true))
+    else if (!clicked) {
+      // public header on phones: the actions sit in the closed menu
+      const t = document.querySelector<HTMLButtonElement>('.nav__toggle[aria-expanded="false"]')
+      if (t) (t.click(), (clicked = true))
+    }
+    if (clicked) break
+  }
+  return clicked
+}
+
+/**
+ * Circles the matching elements (data-guide="<kind>") until one is clicked, first opening the menu or panel that hides
+ * them. Returns the kinds it could find or reveal, so the caller can say "I have circled it".
+ */
+export function spotlight(kinds: readonly string[]): string[] {
+  const els = find(kinds)
+  const holders = kinds.filter((k) => document.querySelector(`[data-guide-holds~="${k}"]`))
+  const found = kinds.filter((k) => els.some((el) => el.dataset.guide === k) || holders.includes(k))
+  if (!found.length) return []
   const clear = () => document.querySelectorAll(`.${CLS}`).forEach((el) => el.classList.remove(CLS))
   clear()
-  requestAnimationFrame(() => {
-    for (const el of els) {
+  const ring = () => {
+    const now = find(kinds).filter(visible)
+    for (const el of now) {
       el.classList.add(CLS)
       el.addEventListener('click', clear, { once: true })
     }
-    els[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  })
-  return kinds.filter((k) => els.some((el) => el.dataset.guide === k))
+    now[0]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+  // a menu opened by reveal() renders on the next React commit; ring after it
+  if (reveal(kinds, els)) setTimeout(ring, 120)
+  else requestAnimationFrame(ring)
+  return found
+}
+
+/* ---------- inside the workspace ---------- */
+type WsRole = 'supplier' | 'retailer'
+interface Topic {
+  re: RegExp
+  roles: WsRole[]
+  target: string
+  say: string
+}
+// target = a data-guide value: account-menu items, or the last part of a sidebar link's path
+const TOPICS_WS: Topic[] = [
+  { re: /whats\s*app|wa\b|connect.*(phone|number)|link.*(phone|number)/i, roles: ['supplier', 'retailer'], target: 'whatsapp', say: 'Connect WhatsApp is in your account menu, top right. I have opened it and circled it. You send the code once and the number stays connected.' },
+  { re: /arjun|voice set\s*up|set\s*up (guide|again)|onboard/i, roles: ['supplier', 'retailer'], target: 'arjun', say: '"Set up with Arjun" is in your account menu. I have circled it; Arjun walks you through setup by voice.' },
+  { re: /language|bhasha|bhaasha|hindi|kannada|telugu|tamil|marathi|bengali|translate/i, roles: ['supplier', 'retailer'], target: 'language', say: 'Language is in your account menu. I have circled it; pick any language and the whole workspace changes.' },
+  { re: /product|catalog|pack|sku/i, roles: ['supplier'], target: 'products', say: 'Products is in the left menu, circled. Add a product there, with a photo of the pack.' },
+  { re: /find.*shel|book|new trial|start a trial|open shel|shelf/i, roles: ['supplier'], target: 'shelves', say: '"Find shelves" at the bottom of the left menu lists every open shelf. I have circled it.' },
+  { re: /pay|invoice|fee|receipt/i, roles: ['supplier'], target: 'payments', say: 'Payments is in the left menu, circled: fees paid, credits and receipts.' },
+  { re: /perform|report|analytic|sell.?through|best store/i, roles: ['supplier'], target: 'performance', say: 'Performance is in the left menu, circled: sales and sell-through for every trial.' },
+  { re: /query|dispute|missing photo|complain/i, roles: ['supplier'], target: 'queries', say: 'Queries is in the left menu, circled: questions about days without a photo, and disputes.' },
+  { re: /trial|request|return|status|approve/i, roles: ['supplier'], target: 'trials', say: 'Trials is in the left menu, circled: every request, live trial and return. Open a trial for its photo report.' },
+  { re: /photo|picture|pic|upload|camera/i, roles: ['retailer'], target: 'photos', say: 'Photo log is in the left menu, circled. For today’s photo, open Today and tap "Take shelf photo", or just send it on WhatsApp.' },
+  { re: /list|add.*shel|new shel|my shel|shelf/i, roles: ['retailer'], target: 'shelves', say: 'My shelves is in the left menu, circled. List a new shelf there with its size, fee and a photo.' },
+  { re: /request|approve|accept|decline|brand.*(want|ask)/i, roles: ['retailer'], target: 'requests', say: 'Requests is in the left menu, circled: brands asking for your shelves. Approve or decline there.' },
+  { re: /return|give back|unsold/i, roles: ['retailer'], target: 'returns', say: 'Returns is in the left menu, circled. Returns open after the trial, plus one day for each day without a verified photo.' },
+  { re: /sale|sold|stock|left|record/i, roles: ['retailer'], target: 'stock', say: 'Stock and sales is in the left menu, circled. Record what sold there, or tell me "sold 5 today".' },
+  { re: /earn|payout|money|income|paid/i, roles: ['retailer'], target: 'earnings', say: 'Earnings is in the left menu, circled: shelf fees and your margin on packs sold.' },
+  { re: /today|what.*do now|task/i, roles: ['retailer'], target: 'today', say: 'Today is in the left menu, circled: today’s photo, sales and anything waiting for you.' },
+]
+const HOWTO = /\b(how|where|which page|show me|take me|go to|open|find|can i|do i|kaise|kahan|ellide|hege)\b/i
+
+/** A "how do I / where is" question inside a workspace: what to circle and what to say. Null for data questions. */
+export function workspaceGuide(text: string, role: WsRole): { target: string; say: string } | null {
+  const t = text.trim()
+  // WhatsApp, Arjun and language are always about the menu, even without "how"
+  const direct = TOPICS_WS.slice(0, 3).find((x) => x.re.test(t))
+  if (direct) return { target: direct.target, say: direct.say }
+  if (!HOWTO.test(t)) return null
+  const hit = TOPICS_WS.slice(3).find((x) => x.roles.includes(role) && x.re.test(t))
+  return hit ? { target: hit.target, say: hit.say } : null
 }
