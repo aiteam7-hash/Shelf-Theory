@@ -20,6 +20,7 @@ import { Planogram } from '../components/Planogram'
 import { PhotoView, ProductPack } from '../art/art'
 import { HeroPhoto } from '../fx/HeroPhoto'
 import { PlanBuilder } from '../components/ShelfAI'
+import { IntroScrub } from '../components/IntroScrub'
 import { StoreMap } from '../components/StoreMap'
 import { BEATS, frameAt, lastFrame, sameFrame, soldThrough, trialStory, type Frame, type TrialStory } from './trialStory'
 import './landing.css'
@@ -51,6 +52,7 @@ export default function Landing() {
 
   return (
     <>
+      <IntroScrub />
       <Hero db={db} open={open} minDays={Math.min(...days)} maxDays={Math.max(...days)} />
       <Shelves db={db} shelves={cards} total={open.length} />
       {fitShelf && <Fit db={db} shelf={fitShelf} />}

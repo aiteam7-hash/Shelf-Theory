@@ -1,0 +1,23 @@
+@layer legacy {
+  /* about five screens of scroll drive the twelve seconds; the pinned frame fills the viewport */
+  .intro { position: relative; height: 600vh; height: 600svh; background: #14100D; }
+  .intro-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+  .intro-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .intro-poster { transition: opacity 300ms ease-out; }
+  .intro-copy { position: absolute; left: 0; right: 0; bottom: clamp(56px, 12vh, 120px); display: grid; place-items: center; padding: 0 20px; text-align: center; pointer-events: none; }
+  .intro-copy > * { grid-area: 1 / 1; will-change: opacity, transform; }
+  .intro-h { max-width: 16ch; margin: 0; color: #F8F5EF; font: 500 clamp(40px, 6.2vw, 96px)/1.02 var(--display); letter-spacing: -.03em; text-wrap: balance; text-shadow: 0 2px 30px rgba(20, 16, 13, .55); }
+  .intro-c { margin: 0; padding: 10px 18px; border-radius: 999px; background: rgba(20, 16, 13, .55); border: 1px solid rgba(227, 168, 87, .45); color: #F3D9A4; font: 500 clamp(17px, 1.6vw, 22px)/1.2 var(--sans); }
+  .intro-hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); margin: 0; color: rgba(248, 245, 239, .6); font: 500 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; animation: intro-nudge 2.4s ease-in-out infinite; }
+  @keyframes intro-nudge { 50% { transform: translate(-50%, 5px); } }
+  .intro-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(248, 245, 239, .12); }
+  .intro-bar > span { display: block; height: 100%; background: #C9974E; transform-origin: 0 50%; transform: scaleX(0); }
+  .intro-loading { position: absolute; right: 16px; top: calc(var(--site-h, 68px) + 12px); padding: 4px 9px; border-radius: 999px; background: rgba(20, 16, 13, .6); color: rgba(248, 245, 239, .75); font: 500 11px/1 var(--mono); }
+
+  /* reduced motion: the last frame and the words, no pinning */
+  .intro--still { height: 100vh; height: 100svh; }
+  .intro--still .intro-copy { gap: 16px; display: flex; flex-direction: column; align-items: center; pointer-events: auto; }
+  .intro--still .intro-copy > * { grid-area: auto; }
+  .intro-cta { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: var(--radius-sm); background: var(--oxblood); color: #fff; font: 500 16px/1 var(--sans); text-decoration: none; }
+  @media (prefers-reduced-motion: reduce) { .intro-hint { animation: none; } }
+}
