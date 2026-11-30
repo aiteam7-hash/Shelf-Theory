@@ -141,11 +141,11 @@ const RecCtor = () => (typeof window === 'undefined' ? null : ((window as any).S
 export const canListen = () => !!RecCtor()
 
 /** Listens for one answer. `onPartial` streams words as they are heard; resolves with the final text ('' on silence). */
-export function listen(onPartial: (t: string) => void): { done: Promise<string>; stop: () => void } {
+export function listen(onPartial: (t: string) => void, lang = 'en-IN'): { done: Promise<string>; stop: () => void } {
   const C = RecCtor()
   if (!C) return { done: Promise.resolve(''), stop: () => {} }
   const r = new C()
-  r.lang = 'en-IN'
+  r.lang = lang
   r.interimResults = true
   r.maxAlternatives = 1
   r.continuous = false

@@ -28,6 +28,7 @@ import { EarningsByTrial, EarningsOverTime } from './LazyCharts'
 import { earningsByTrial, earningsOverTime } from './series'
 import { Count, Rupees } from './Figure'
 import { StoreShelfCard, greeting } from './LiveShelves'
+import { VoiceInput, type Heard } from './VoiceInput'
 import type { Booking, Shelf } from '../lib/types'
 
 export default function RetailerApp() {
@@ -108,6 +109,7 @@ function Assistant() {
   const [text, setText] = useState('')
   const [plan, setPlan] = useState<Plan | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [heard, setHeard] = useState<Heard | null>(null)
   const ask = (t = text, pick?: string) => {
     setDone(null)
     setPlan(parseAssistant(db, session.storeId, t, pick))
@@ -137,17 +139,36 @@ function Assistant() {
     <section className="assistant" aria-labelledby="assist-h">
       <div className="panel-h">
         <h2 id="assist-h">Tell us what happened</h2>
-        <Badge tone="neutral">Rule-based, no AI model</Badge>
+        <Badge tone="neutral">Speak or type · checked against your records</Badge>
       </div>
+      <VoiceInput
+        products={db.bookings.filter((x) => x.storeId === session.storeId && x.status === 'active').map((x) => productOf(db, x).name)}
+        onCommand={(h) => {
+          setHeard(h)
+          setText(h.command)
+          ask(h.command)
+        }}
+      />
+      {heard && (
+        <p className="voice-heard">
+          You said <q>{heard.said}</q>
+          {heard.command.toLowerCase() !== heard.said.toLowerCase() && (
+            <>
+              {' '}→ understood as <q>{heard.command}</q>
+            </>
+          )}{' '}
+          <span className={heard.source === 'gemini' ? 'tag-ai' : 'tag-demo'}>{heard.source === 'gemini' ? 'Gemini' : heard.lang === 'en-IN' ? 'Speech to text' : 'Keyword match (demo)'}</span>
+        </p>
+      )}
       <form onSubmit={(e) => { e.preventDefault(); ask() }}>
         <label className="sr" htmlFor="assist">Describe sales, damage or a return</label>
-        <input id="assist" type="text" value={text} onChange={(e) => { setText(e.target.value); setPlan(null) }} placeholder="e.g. I sold 32 packets in total and have 18 left. Start a return." />
+        <input id="assist" type="text" value={text} onChange={(e) => { setText(e.target.value); setPlan(null); setHeard(null) }} placeholder="e.g. I sold 32 packets in total and have 18 left. Start a return." />
         <button className="btn" type="submit" disabled={!text.trim()}>Check</button>
       </form>
       <div className="examples" aria-label="Examples">
         {EXAMPLES.map((e) => <button key={e} type="button" onClick={() => { setText(e); ask(e) }}>{e}</button>)}
       </div>
-      <p className="hint" style={{ marginTop: 8 }}>Nothing changes until you confirm. Totals are compared with what is already recorded.</p>
+      <p className="hint" style={{ marginTop: 8 }}>Nothing changes until you approve. Totals are compared with what is already recorded.</p>
       {done && <div className="callout ok" style={{ marginTop: 14 }} role="status"><b>{done}</b> {sup && <>{sup.name} sees it in their workspace now.</>}</div>}
       {plan && (
         <div className="proposal" role="region" aria-label="Proposed changes">
@@ -175,8 +196,9 @@ function Assistant() {
               )}
               {plan.blocked && <p className="err" role="alert">{plan.blocked}</p>}
               <div className="row">
-                <button className="btn accent" disabled={!!plan.blocked || !plan.steps!.length} onClick={confirm}>Confirm changes</button>
-                <button className="btn quiet" onClick={() => setPlan(null)}>Cancel</button>
+                <button className="btn accent" disabled={!!plan.blocked || !plan.steps!.length} onClick={confirm}>Approve</button>
+                <button className="btn quiet" onClick={() => { setPlan(null); document.getElementById('assist')?.focus() }}>Edit</button>
+                <button className="btn ghost" onClick={() => { setPlan(null); setHeard(null) }}>Cancel</button>
               </div>
             </div>
           )}
